@@ -28,7 +28,7 @@ class ProjectRepository(ABC):
         ...
 
     @abstractmethod
-    def get_file_path(self, project_id: UUID) -> str | None:
+    def open_file_for_owner(self, *, project_id: UUID, owner_id: UUID) -> BinaryIO | None:
         ...
 
     @abstractmethod
