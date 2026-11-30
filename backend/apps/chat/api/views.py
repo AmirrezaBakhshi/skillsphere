@@ -19,7 +19,7 @@ from apps.chat.application.services import (
 from apps.chat.domain.exceptions import NotAParticipantError
 from apps.chat.infrastructure.django.repositories import DjangoChatRepository
 from apps.chat.infrastructure.django.websocket_tickets import issue_websocket_ticket
-from apps.chat.api.throttles import WebSocketTicketRateThrottle
+from apps.chat.api.throttles import ChatMessageRateThrottle, WebSocketTicketRateThrottle
 
 _repository = DjangoChatRepository()
 
@@ -71,6 +71,12 @@ class ConversationMessagesView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+
+    def get_throttles(self):
+        # Message history reads should not consume the message-send quota.
+        if self.request.method == "POST":
+            return [ChatMessageRateThrottle()]
+        return []
 
     def get(self, request, conversation_id):
         before_id = request.query_params.get("before_id")
