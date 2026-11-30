@@ -229,6 +229,7 @@ def test_rolled_back_project_deletion_preserves_stored_file(tmp_path, settings, 
         content_type="application/pdf",
     )
     stored_name = project.file.name
+    project_id = project.pk
     stored_path = Path(default_storage.path(stored_name))
 
     with pytest.raises(RuntimeError, match="rollback"):
@@ -237,5 +238,5 @@ def test_rolled_back_project_deletion_preserves_stored_file(tmp_path, settings, 
             assert stored_path.exists()
             raise RuntimeError("rollback")
 
-    assert Project.objects.filter(pk=project.pk).exists()
+    assert Project.objects.filter(pk=project_id).exists()
     assert stored_path.exists()
