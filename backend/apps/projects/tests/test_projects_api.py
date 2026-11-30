@@ -203,3 +203,39 @@ def test_cascading_user_deletion_removes_project_file(tmp_path, settings, django
     owner.delete()
 
     assert not stored_path.exists()
+
+
+
+@pytest.mark.django_db(transaction=True)
+def test_rolled_back_project_deletion_preserves_stored_file(tmp_path, settings, django_user_model):
+    from pathlib import Path
+
+    from django.core.files.storage import default_storage
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.db import transaction
+    from apps.projects.infrastructure.django.models import Project
+
+    settings.MEDIA_ROOT = tmp_path
+    owner = django_user_model.objects.create_user(
+        email="rollback-cleanup@example.com",
+        username="rollback_cleanup",
+        password="LocalPass!234",
+    )
+    project = Project.objects.create(
+        owner=owner,
+        title="Rollback cleanup",
+        file=SimpleUploadedFile("rollback.pdf", b"%PDF-1.4 rollback", content_type="application/pdf"),
+        file_size=17,
+        content_type="application/pdf",
+    )
+    stored_name = project.file.name
+    stored_path = Path(default_storage.path(stored_name))
+
+    with pytest.raises(RuntimeError, match="rollback"):
+        with transaction.atomic():
+            project.delete()
+            assert stored_path.exists()
+            raise RuntimeError("rollback")
+
+    assert Project.objects.filter(pk=project.pk).exists()
+    assert stored_path.exists()
