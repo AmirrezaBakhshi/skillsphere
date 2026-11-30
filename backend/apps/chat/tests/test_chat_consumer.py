@@ -187,3 +187,33 @@ async def test_websocket_message_rate_limit_is_shared_and_enforced():
 
     await communicator_a.disconnect()
     await communicator_b.disconnect()
+
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_websocket_rejects_non_object_and_non_text_payloads():
+    _, access_a = await _register("payload-a@example.com", "payload_a")
+    user_b_id, _ = await _register("payload-b@example.com", "payload_b")
+    conversation_id = await _start_conversation(access_a, user_b_id)
+    ticket = await _issue_ticket(access_a)
+    communicator = WebsocketCommunicator(
+        application, f"/ws/chat/{conversation_id}/?ticket={ticket}"
+    )
+    connected, _ = await communicator.connect()
+    assert connected
+
+    await communicator.send_json_to(["not", "an", "object"])
+    response = await communicator.receive_json_from()
+    assert response == {
+        "type": "error",
+        "detail": "Message payload must be an object",
+    }
+
+    await communicator.send_json_to({"body": {"unexpected": "object"}})
+    response = await communicator.receive_json_from()
+    assert response == {
+        "type": "error",
+        "detail": "Message body must be text",
+    }
+
+    await communicator.disconnect()
