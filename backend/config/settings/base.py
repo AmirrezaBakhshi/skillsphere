@@ -165,7 +165,7 @@ CELERY_RESULT_BACKEND = env("REDIS_URL", default="redis://redis:6379/0")
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": env("REDIS_URL", default="redis://redis:6379/0"),
+        "LOCATION": env("API_CACHE_URL", default="redis://redis:6379/1"),
         "KEY_PREFIX": "skillsphere:api",
     }
 }
