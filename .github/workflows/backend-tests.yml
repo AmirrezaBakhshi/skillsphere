@@ -50,6 +50,7 @@ jobs:
       DJANGO_SETTINGS_MODULE: config.settings.dev
       DATABASE_URL: postgres://skillsphere:skillsphere@localhost:5432/skillsphere
       REDIS_URL: redis://localhost:6379/0
+      API_CACHE_URL: redis://localhost:6379/1
       CELERY_TASK_ALWAYS_EAGER: "true"
 
     steps:
