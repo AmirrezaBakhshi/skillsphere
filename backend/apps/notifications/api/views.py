@@ -23,11 +23,11 @@ class NotificationListView(APIView):
         try:
             limit = int(request.query_params.get("limit", 50))
             offset = int(request.query_params.get("offset", 0))
-            if not 1 <= limit <= 100 or offset < 0:
+            if not 1 <= limit <= 100 or not 0 <= offset <= 10000:
                 raise ValueError
         except (TypeError, ValueError):
             return Response(
-                {"detail": "limit must be 1-100 and offset must be a non-negative integer"},
+                {"detail": "limit must be 1-100 and offset must be between 0 and 10000"},
                 status=400,
             )
 
