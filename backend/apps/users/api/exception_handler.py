@@ -8,7 +8,7 @@ from apps.users.domain.exceptions import (
     UserNotFoundError,
 )
 from apps.notifications.domain.exceptions import NotificationNotFoundError
-from apps.projects.domain.exceptions import InvalidFileError, ProjectNotFoundError
+from apps.projects.domain.exceptions import InvalidFileError, ProjectNotFoundError, ProjectNotReadyError
 from apps.chat.domain.exceptions import NotAParticipantError
 
 _DOMAIN_ERROR_STATUS = {
@@ -17,6 +17,7 @@ _DOMAIN_ERROR_STATUS = {
     UserNotFoundError: status.HTTP_404_NOT_FOUND,
     NotificationNotFoundError: status.HTTP_404_NOT_FOUND,
     ProjectNotFoundError: status.HTTP_404_NOT_FOUND,
+    ProjectNotReadyError: status.HTTP_409_CONFLICT,
     InvalidFileError: status.HTTP_422_UNPROCESSABLE_ENTITY,
     NotAParticipantError: status.HTTP_404_NOT_FOUND,
 }
