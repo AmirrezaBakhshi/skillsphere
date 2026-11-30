@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from apps.notifications.tasks import create_notification_task
 from apps.projects.api.serializers import ProjectSerializer, ProjectUploadSerializer
+from apps.projects.infrastructure.django.models import Project
 from apps.projects.application.services import (
     GetProjectForDownloadService,
     ListMyProjectsService,
@@ -80,7 +81,6 @@ class ProjectDownloadView(APIView):
             filename=project.file_name,
             content_type=project.content_type,
         )
-        from apps.projects.infrastructure.django.models import Project
         Project.objects.filter(id=project_id, owner_id=request.user.id).update(
             download_count=F("download_count") + 1
         )
