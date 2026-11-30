@@ -19,7 +19,9 @@ def test_csrf_bootstrap_returns_token_and_sets_cookie():
 @pytest.mark.parametrize(
     "path,payload",
     [
+        ("/api/v1/auth/register/", {"email": "new@example.com", "username": "new-user", "password": "CorrectPass!23"}),
         ("/api/v1/auth/login/", {"email": "csrf@example.com", "password": "CorrectPass!23"}),
+        ("/api/v1/auth/google/", {"id_token": "invalid"}),
         ("/api/v1/auth/refresh/", {}),
         ("/api/v1/auth/logout/", {}),
     ],
