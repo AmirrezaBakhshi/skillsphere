@@ -42,7 +42,7 @@ def test_notification_list_is_bounded_and_supports_offset(authed_client):
     from django.contrib.auth import get_user_model
     from apps.notifications.infrastructure.django.models import Notification
 
-    user = get_user_model().objects.get(email="test@example.com")
+    user = get_user_model().objects.get(email="amy@example.com")
     Notification.objects.bulk_create([
         Notification(user=user, verb=f"test_{index}", message=f"Notification {index}")
         for index in range(60)
