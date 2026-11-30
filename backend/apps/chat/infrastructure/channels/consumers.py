@@ -41,7 +41,13 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
     async def receive_json(self, content, **kwargs):
+        if not isinstance(content, dict):
+            await self.send_json({"type": "error", "detail": "Message payload must be an object"})
+            return
         body = content.get("body", "")
+        if not isinstance(body, str):
+            await self.send_json({"type": "error", "detail": "Message body must be text"})
+            return
         user = self.scope["user"]
 
         if not await self._consume_message_slot(user.id):
