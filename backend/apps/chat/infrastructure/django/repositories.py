@@ -5,6 +5,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 
 from apps.chat.domain.entities import ConversationEntity, MessageEntity
+from apps.chat.domain.exceptions import ConversationTargetNotFoundError
 from apps.chat.domain.ports import ChatRepository
 from apps.chat.infrastructure.django.models import Conversation, Message
 
@@ -16,7 +17,6 @@ class DjangoChatRepository(ChatRepository):
         self, *, user_a_id: UUID, user_b_id: UUID
     ) -> ConversationEntity:
         if not User.objects.filter(id=user_b_id, is_active=True).exists():
-            from apps.chat.domain.exceptions import ConversationTargetNotFoundError
             raise ConversationTargetNotFoundError("Conversation partner not found")
 
         # A "direct" conversation is one with exactly these two participants
