@@ -22,8 +22,12 @@ class NotifyUserService:
 class ListNotificationsService:
     repository: NotificationRepository
 
-    def list_for_user(self, user_id: UUID, unread_only: bool = False) -> list[NotificationEntity]:
-        return self.repository.list_for_user(user_id, unread_only=unread_only)
+    def list_for_user(
+        self, user_id: UUID, unread_only: bool = False, limit: int = 50, offset: int = 0
+    ) -> list[NotificationEntity]:
+        return self.repository.list_for_user(
+            user_id, unread_only=unread_only, limit=limit, offset=offset
+        )
 
 
 @dataclass
