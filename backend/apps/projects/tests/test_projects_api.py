@@ -143,3 +143,63 @@ def test_ready_project_download_uses_storage_and_increments_count(authed_client)
     assert b"".join(response.streaming_content) == content
     project.refresh_from_db()
     assert project.download_count == 1
+
+
+
+@pytest.mark.django_db(transaction=True)
+def test_deleting_project_removes_stored_file_after_commit(tmp_path, settings, django_user_model):
+    from pathlib import Path
+
+    from django.core.files.storage import default_storage
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from apps.projects.infrastructure.django.models import Project
+
+    settings.MEDIA_ROOT = tmp_path
+    owner = django_user_model.objects.create_user(
+        email="cleanup@example.com",
+        username="cleanup",
+        password="LocalPass!234",
+    )
+    project = Project.objects.create(
+        owner=owner,
+        title="Cleanup",
+        file=SimpleUploadedFile("cleanup.pdf", b"%PDF-1.4 cleanup", content_type="application/pdf"),
+        file_size=16,
+        content_type="application/pdf",
+    )
+    stored_name = project.file.name
+    stored_path = Path(default_storage.path(stored_name))
+    assert stored_path.exists()
+
+    project.delete()
+
+    assert not stored_path.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cascading_user_deletion_removes_project_file(tmp_path, settings, django_user_model):
+    from pathlib import Path
+
+    from django.core.files.storage import default_storage
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from apps.projects.infrastructure.django.models import Project
+
+    settings.MEDIA_ROOT = tmp_path
+    owner = django_user_model.objects.create_user(
+        email="cascade-cleanup@example.com",
+        username="cascade_cleanup",
+        password="LocalPass!234",
+    )
+    project = Project.objects.create(
+        owner=owner,
+        title="Cascade cleanup",
+        file=SimpleUploadedFile("cascade.pdf", b"%PDF-1.4 cascade", content_type="application/pdf"),
+        file_size=17,
+        content_type="application/pdf",
+    )
+    stored_path = Path(default_storage.path(project.file.name))
+    assert stored_path.exists()
+
+    owner.delete()
+
+    assert not stored_path.exists()
