@@ -15,6 +15,10 @@ class DjangoChatRepository(ChatRepository):
     def get_or_create_direct_conversation(
         self, *, user_a_id: UUID, user_b_id: UUID
     ) -> ConversationEntity:
+        if not User.objects.filter(id=user_b_id, is_active=True).exists():
+            from apps.chat.domain.exceptions import ConversationTargetNotFoundError
+            raise ConversationTargetNotFoundError("Conversation partner not found")
+
         # A "direct" conversation is one with exactly these two participants
         # and no project scope. We fetch candidates sharing user_a as a
         # participant, then compare each one's actual participant set in
