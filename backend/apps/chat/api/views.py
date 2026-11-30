@@ -74,12 +74,20 @@ class ConversationMessagesView(APIView):
 
     def get(self, request, conversation_id):
         before_id = request.query_params.get("before_id")
+        if before_id is not None:
+            try:
+                before_id = int(before_id)
+                if before_id <= 0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return Response({"detail": "before_id must be a positive integer"}, status=400)
+
         service = ListMessagesService(repository=_repository)
         try:
             entities = service.list_for_conversation(
                 conversation_id=conversation_id,
                 requester_id=request.user.id,
-                before_id=int(before_id) if before_id else None,
+                before_id=before_id,
             )
         except NotAParticipantError:
             return Response({"detail": "Not found"}, status=404)
