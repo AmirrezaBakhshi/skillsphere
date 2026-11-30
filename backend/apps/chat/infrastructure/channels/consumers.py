@@ -3,6 +3,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from apps.chat.application.services import ListMessagesService, SendMessageService
 from apps.chat.domain.exceptions import NotAParticipantError
+from apps.chat.infrastructure.django.message_rate_limit import consume_chat_message_slot
 from apps.chat.infrastructure.django.repositories import DjangoChatRepository
 
 
@@ -43,6 +44,10 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         body = content.get("body", "")
         user = self.scope["user"]
 
+        if not await self._consume_message_slot(user.id):
+            await self.send_json({"type": "error", "detail": "Message rate limit exceeded"})
+            return
+
         try:
             message = await self._send_message(user.id, body)
         except (ValueError, NotAParticipantError) as exc:
@@ -78,6 +83,10 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             )
             is not None
         )
+
+    @database_sync_to_async
+    def _consume_message_slot(self, user_id):
+        return consume_chat_message_slot(user_id)
 
     @database_sync_to_async
     def _send_message(self, sender_id, body):
