@@ -52,4 +52,4 @@ class WebSocketTicket(models.Model):
     class Meta:
         app_label = "chat"
         db_table = "chat_websocket_ticket"
-        indexes = [models.Index(fields=["user", "expires_at"])]
+        indexes = [models.Index(fields=["user", "expires_at"], name="chat_ws_user_exp_idx")]
