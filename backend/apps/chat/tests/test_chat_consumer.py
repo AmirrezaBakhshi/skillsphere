@@ -150,3 +150,40 @@ async def test_inactive_user_cannot_obtain_websocket_ticket():
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
     response = await database_sync_to_async(client.post)("/api/v1/chat/ws-ticket/", {}, format="json")
     assert response.status_code in (401, 403)
+
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_websocket_message_rate_limit_is_shared_and_enforced():
+    _, access_a = await _register("rate-a@example.com", "rate_a")
+    user_b_id, access_b = await _register("rate-b@example.com", "rate_b")
+    conversation_id = await _start_conversation(access_a, user_b_id)
+
+    ticket_a = await _issue_ticket(access_a)
+    ticket_b = await _issue_ticket(access_b)
+    communicator_a = WebsocketCommunicator(
+        application, f"/ws/chat/{conversation_id}/?ticket={ticket_a}"
+    )
+    communicator_b = WebsocketCommunicator(
+        application, f"/ws/chat/{conversation_id}/?ticket={ticket_b}"
+    )
+    connected_a, _ = await communicator_a.connect()
+    connected_b, _ = await communicator_b.connect()
+    assert connected_a and connected_b
+
+    for index in range(20):
+        await communicator_a.send_json_to({"body": f"message {index}"})
+        sender_event = await communicator_a.receive_json_from()
+        recipient_event = await communicator_b.receive_json_from()
+        assert sender_event["type"] == "message"
+        assert recipient_event["type"] == "message"
+
+    await communicator_a.send_json_to({"body": "rate limited"})
+    rejected = await communicator_a.receive_json_from()
+    assert rejected == {
+        "type": "error",
+        "detail": "Message rate limit exceeded",
+    }
+
+    await communicator_a.disconnect()
+    await communicator_b.disconnect()
