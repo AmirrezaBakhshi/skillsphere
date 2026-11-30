@@ -135,7 +135,6 @@ REST_FRAMEWORK = {
         "auth_refresh": "30/minute",
         "auth_logout": "30/minute",
         "websocket_ticket": "30/minute",
-        "chat_message": "20/minute",
     },
 }
 
