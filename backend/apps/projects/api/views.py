@@ -13,7 +13,6 @@ from apps.projects.application.services import (
     ListMyProjectsService,
     UploadProjectService,
 )
-from apps.projects.infrastructure.django.models import Project
 from apps.projects.infrastructure.django.repositories import DjangoProjectRepository
 from apps.projects.tasks import process_uploaded_project_task
 
@@ -74,6 +73,15 @@ class ProjectDownloadView(APIView):
 
     def get(self, request, project_id):
         service = GetProjectForDownloadService(repository=_repository)
-        file_path = service.get_file_path(project_id=project_id, owner_id=request.user.id)
-        Project.objects.filter(id=project_id).update(download_count=F("download_count") + 1)
-        return FileResponse(open(file_path, "rb"), as_attachment=True)
+        project, file_obj = service.get_file(project_id=project_id, owner_id=request.user.id)
+        response = FileResponse(
+            file_obj,
+            as_attachment=True,
+            filename=project.file_name,
+            content_type=project.content_type,
+        )
+        from apps.projects.infrastructure.django.models import Project
+        Project.objects.filter(id=project_id, owner_id=request.user.id).update(
+            download_count=F("download_count") + 1
+        )
+        return response
