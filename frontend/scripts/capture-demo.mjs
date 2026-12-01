@@ -3,7 +3,7 @@ const { chromium } = await import(playwrightModule);
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const baseURL = process.env.DEMO_BASE_URL ?? "http://127.0.0.1:3000";
+const baseURL = process.env.DEMO_BASE_URL ?? "http://localhost:3000";
 const email = process.env.SKILLSPHERE_DEMO_EMAIL ?? "demo@skillsphere.local";
 const password = process.env.SKILLSPHERE_DEMO_PASSWORD;
 
