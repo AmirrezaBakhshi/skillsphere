@@ -1,4 +1,3 @@
-from pathlib import Path
 
 from django.conf import settings
 from django.db.models import F
@@ -75,19 +74,20 @@ class ProjectDownloadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, project_id):
-        # Keep file delivery behind this authenticated, owner-scoped
-        # endpoint. User uploads must never be served from a public
-        # MEDIA_URL/Nginx alias that bypasses this authorization check.
         service = GetProjectForDownloadService(repository=_repository)
-        file_path = service.get_file_path(project_id=project_id, owner_id=request.user.id)
-        Project.objects.filter(id=project_id).update(download_count=F("download_count") + 1)
-
+        project, file_obj = service.get_file(project_id=project_id, owner_id=request.user.id)
         response = FileResponse(
-            open(file_path, "rb"),
+            file_obj,
             as_attachment=True,
-            filename=Path(file_path).name,
-            content_type="application/octet-stream",
+            filename=project.file_name,
+            content_type=project.content_type,
         )
+        # Preserve the existing private-download protections while supporting
+        # Django storage backends that do not expose a local filesystem path.
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
+        # Count only after authorization and successful opening of the stream.
+        Project.objects.filter(id=project_id, owner_id=request.user.id).update(
+            download_count=F("download_count") + 1
+        )
         return response

@@ -133,3 +133,55 @@ def test_upload_rejects_content_type_spoofing(authed_client, filename, content, 
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("project_status", ["pending", "processing", "rejected"])
+def test_download_rejects_projects_that_are_not_ready(authed_client, project_status):
+    from apps.projects.infrastructure.django.models import Project
+
+    project_file = SimpleUploadedFile(
+        "private.pdf", b"%PDF-1.4 test document", content_type="application/pdf"
+    )
+    project = Project.objects.create(
+        owner_id=authed_client.user_id,
+        title="Not ready",
+        file=project_file,
+        file_size=project_file.size,
+        content_type="application/pdf",
+        status=project_status,
+    )
+
+    response = authed_client.get(f"/api/v1/projects/{project.id}/download/")
+
+    assert response.status_code == 409
+    project.refresh_from_db()
+    assert project.download_count == 0
+
+
+@pytest.mark.django_db
+def test_ready_project_download_uses_storage_and_increments_count(authed_client):
+    from apps.projects.infrastructure.django.models import Project
+
+    content = b"%PDF-1.4 ready project content"
+    project_file = SimpleUploadedFile(
+        "portfolio.pdf", content, content_type="application/pdf"
+    )
+    project = Project.objects.create(
+        owner_id=authed_client.user_id,
+        title="Ready project",
+        file=project_file,
+        file_size=len(content),
+        content_type="application/pdf",
+        status="ready",
+    )
+
+    response = authed_client.get(f"/api/v1/projects/{project.id}/download/")
+
+    assert response.status_code == 200
+    assert response["Content-Disposition"] == 'attachment; filename="portfolio.pdf"'
+    assert response["Cache-Control"] == "private, no-store"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert b"".join(response.streaming_content) == content
+    project.refresh_from_db()
+    assert project.download_count == 1
