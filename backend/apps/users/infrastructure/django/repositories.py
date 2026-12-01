@@ -51,8 +51,14 @@ class DjangoUserRepository(UserRepository):
 
         user = User.objects.filter(email__iexact=email).first()
         if user:
-            user.google_sub = google_sub
-            user.save(update_fields=["google_sub"])
+            # A local account may be linked to its verified Google identity
+            # once. Never replace a different Google subject on an existing
+            # account: that would silently transfer the external identity.
+            if user.google_sub and user.google_sub != google_sub:
+                raise ValueError("This account is already linked to another Google identity")
+            if not user.google_sub:
+                user.google_sub = google_sub
+                user.save(update_fields=["google_sub"])
             return self._to_entity(user)
 
         username = self._unique_username_from(username_hint)
