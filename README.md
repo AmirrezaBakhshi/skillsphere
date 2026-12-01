@@ -197,3 +197,18 @@ Run the command first with `--dry-run` to inspect stale-document counts. The com
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Product walkthrough
+
+SkillSphere provides a reproducible local demo dataset and browser capture script. Screenshots are taken from the running Next.js application backed by the Django API; they are not static mockups.
+
+### Run locally
+
+1. Copy `backend/.env.example` to `backend/.env` and set a local-only `DJANGO_SECRET_KEY`, `DEBUG=True`, and `SKILLSPHERE_DEMO_PASSWORD` (at least 12 characters).
+2. Start the stack: `docker compose up --build -d`.
+3. Seed demo users, projects, notifications, activity, and a conversation: `docker compose exec -T backend python manage.py seed_demo_data`.
+4. In `frontend/`, run `npm ci`, `npm install --no-save playwright@1.52.0`, and `npx playwright install chromium`.
+5. Run `SKILLSPHERE_DEMO_PASSWORD="your-local-demo-password" node scripts/capture-demo.mjs`.
+
+The capture script writes dashboard, projects, notifications, and messages screenshots to `docs/demo/screenshots/`. The demo seeder refuses to run unless Django `DEBUG=True`; never use its accounts or data in production.
