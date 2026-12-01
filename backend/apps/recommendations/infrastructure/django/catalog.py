@@ -4,16 +4,23 @@ from apps.recommendations.domain.ports import ProjectCatalogPort
 
 class DjangoProjectCatalog(ProjectCatalogPort):
     def list_ready_projects(self) -> list[dict]:
-        projects = Project.objects.filter(status="ready").select_related("owner").prefetch_related("tags")
+        projects = (
+            Project.objects.filter(status="ready")
+            .select_related("owner")
+            .prefetch_related("tags")
+        )
         return [
             {
-                "id": p.id,
-                "title": p.title,
-                "description": p.description,
-                "owner_id": p.owner_id,
-                "owner_username": p.owner.username,
-                "tags": list(p.tags.values_list("name", flat=True)),
-                "download_count": p.download_count,
+                "id": project.id,
+                "title": project.title,
+                "description": project.description,
+                "owner_id": project.owner_id,
+                "owner_username": project.owner.username,
+                # Use the prefetched related manager's cache. Calling
+                # values_list() here would issue a new query per project
+                # and defeat prefetch_related("tags").
+                "tags": [tag.name for tag in project.tags.all()],
+                "download_count": project.download_count,
             }
-            for p in projects
+            for project in projects
         ]
