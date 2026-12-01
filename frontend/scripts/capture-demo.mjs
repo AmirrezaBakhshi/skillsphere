@@ -21,7 +21,7 @@ page.setDefaultTimeout(20_000);
 try {
   await page.goto(`${baseURL}/login`, { waitUntil: "networkidle" });
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
   await page.waitForURL("**/dashboard");
   await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
