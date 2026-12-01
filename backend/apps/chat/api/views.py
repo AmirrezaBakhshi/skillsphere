@@ -19,7 +19,7 @@ from apps.chat.application.services import (
 from apps.chat.domain.exceptions import NotAParticipantError
 from apps.chat.infrastructure.django.repositories import DjangoChatRepository
 from apps.chat.infrastructure.django.websocket_tickets import issue_websocket_ticket
-from apps.chat.api.throttles import WebSocketTicketRateThrottle
+from apps.chat.api.throttles import ChatMessageRateThrottle, WebSocketTicketRateThrottle
 
 _repository = DjangoChatRepository()
 
@@ -72,14 +72,28 @@ class ConversationMessagesView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    def get_throttles(self):
+        # Message history reads should not consume the message-send quota.
+        if self.request.method == "POST":
+            return [ChatMessageRateThrottle()]
+        return []
+
     def get(self, request, conversation_id):
         before_id = request.query_params.get("before_id")
+        if before_id is not None:
+            try:
+                before_id = int(before_id)
+                if before_id <= 0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return Response({"detail": "before_id must be a positive integer"}, status=400)
+
         service = ListMessagesService(repository=_repository)
         try:
             entities = service.list_for_conversation(
                 conversation_id=conversation_id,
                 requester_id=request.user.id,
-                before_id=int(before_id) if before_id else None,
+                before_id=before_id,
             )
         except NotAParticipantError:
             return Response({"detail": "Not found"}, status=404)

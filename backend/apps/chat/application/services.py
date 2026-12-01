@@ -44,6 +44,8 @@ class SendMessageService:
     repository: ChatRepository
 
     def send(self, *, conversation_id: UUID, sender_id: UUID, body: str) -> MessageEntity:
+        if not isinstance(body, str):
+            raise ValueError("Message body must be text")
         body = body.strip()
         if not body:
             raise ValueError("Message body can't be empty")

@@ -101,3 +101,100 @@ def test_list_my_conversations(two_users):
     response = client_a.get("/api/v1/chat/mine/")
     assert response.status_code == 200
     assert len(response.data) == 1
+
+
+@pytest.mark.django_db
+def test_cannot_start_conversation_with_unknown_user(two_users):
+    client_a, _ = two_users["a"]
+    import uuid
+
+    response = client_a.post(
+        "/api/v1/chat/start/",
+        {"other_user_id": str(uuid.uuid4())},
+        format="json",
+    )
+    assert response.status_code == 404
+    assert response.data["detail"] == "Conversation partner not found"
+
+
+@pytest.mark.django_db
+def test_cannot_start_conversation_with_inactive_user(two_users):
+    from apps.users.infrastructure.django.models import User
+
+    client_a, _ = two_users["a"]
+    _, user_b_id = two_users["b"]
+    User.objects.filter(id=user_b_id).update(is_active=False)
+
+    response = client_a.post(
+        "/api/v1/chat/start/",
+        {"other_user_id": user_b_id},
+        format="json",
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("cursor", ["not-a-number", "0", "-1", "1.5"])
+def test_invalid_message_history_cursor_returns_bad_request(two_users, cursor):
+    client_a, _ = two_users["a"]
+    _, user_b_id = two_users["b"]
+    conversation = client_a.post(
+        "/api/v1/chat/start/",
+        {"other_user_id": user_b_id},
+        format="json",
+    ).data
+
+    response = client_a.get(
+        f"/api/v1/chat/{conversation['id']}/messages/?before_id={cursor}"
+    )
+
+    assert response.status_code == 400
+    assert response.data["detail"] == "before_id must be a positive integer"
+
+
+
+@pytest.mark.django_db
+def test_rest_message_send_is_rate_limited_per_user(two_users):
+    from django.core.cache import cache
+
+    client_a, _ = two_users["a"]
+    _, user_b_id = two_users["b"]
+    conversation = client_a.post(
+        "/api/v1/chat/start/", {"other_user_id": user_b_id}, format="json"
+    ).data
+    cache.clear()
+
+    responses = [
+        client_a.post(
+            f"/api/v1/chat/{conversation['id']}/messages/",
+            {"body": f"message {index}"},
+            format="json",
+        )
+        for index in range(21)
+    ]
+
+    assert all(response.status_code == 201 for response in responses[:20])
+    assert responses[20].status_code == 429
+
+
+@pytest.mark.django_db
+def test_message_history_reads_do_not_consume_send_quota(two_users):
+    from django.core.cache import cache
+
+    client_a, _ = two_users["a"]
+    _, user_b_id = two_users["b"]
+    conversation = client_a.post(
+        "/api/v1/chat/start/", {"other_user_id": user_b_id}, format="json"
+    ).data
+    cache.clear()
+
+    for _ in range(25):
+        response = client_a.get(f"/api/v1/chat/{conversation['id']}/messages/")
+        assert response.status_code == 200
+
+    send = client_a.post(
+        f"/api/v1/chat/{conversation['id']}/messages/",
+        {"body": "first message"},
+        format="json",
+    )
+    assert send.status_code == 201
