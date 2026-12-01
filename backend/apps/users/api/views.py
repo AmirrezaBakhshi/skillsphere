@@ -1,4 +1,7 @@
 from django.conf import settings
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -32,6 +35,17 @@ from apps.users.api.throttles import (
 _repository = DjangoUserRepository()
 
 
+@method_decorator(csrf_protect, name="dispatch")
+class CsrfTokenView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({"csrfToken": get_token(request)})
+
+
+
+
 def _issue_tokens_for(entity_id) -> RefreshToken:
     # Token generation needs the concrete Django model instance; this is
     # the one place infrastructure reaches back into the ORM directly,
@@ -60,6 +74,7 @@ def _auth_response(entity) -> Response:
     return response
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class RegisterView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [RegistrationRateThrottle]
@@ -78,6 +93,7 @@ class RegisterView(APIView):
         return _auth_response(entity)
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class LoginView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [LoginRateThrottle]
@@ -90,6 +106,7 @@ class LoginView(APIView):
         return _auth_response(entity)
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class GoogleLoginView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [GoogleLoginRateThrottle]
@@ -113,6 +130,7 @@ class GoogleLoginView(APIView):
         return _auth_response(entity)
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class RefreshView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [RefreshRateThrottle]
@@ -153,6 +171,7 @@ class RefreshView(APIView):
         return response
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class LogoutView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [LogoutRateThrottle]
