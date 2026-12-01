@@ -33,6 +33,11 @@ export async function logout(): Promise<void> {
  * The refresh token remains in its HttpOnly cookie; only the short-lived
  * access token and public user profile are kept in the Zustand store.
  */
+export async function loginWithGoogle(idToken: string): Promise<AuthResponse> {
+  const { data } = await api.post<AuthResponse>("/auth/google/", { id_token: idToken });
+  return data;
+}
+
 export async function restoreSession(): Promise<void> {
   const { api } = await import("@/lib/api");
   const { useAuthStore } = await import("@/store/authStore");
