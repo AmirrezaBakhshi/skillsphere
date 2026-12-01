@@ -45,6 +45,8 @@ export default function NotificationsPage() {
       const items = await fetchNotifications(showUnreadOnly, 50, notifications.length);
       setNotifications((current) => [...current, ...items]);
       setHasMore(items.length === 50);
+    } catch {
+      setHasMore(false);
     } finally {
       setLoadingMore(false);
     }
