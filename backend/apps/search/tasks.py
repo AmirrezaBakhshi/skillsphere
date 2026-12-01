@@ -62,7 +62,7 @@ def index_project_task(self, project_id):
 def index_user_task(self, user_id):
     from apps.users.infrastructure.django.models import User
 
-    user = User.objects.filter(id=user_id).first()
+    user = User.objects.filter(id=user_id, is_active=True).first()
     if not user:
         return
 
