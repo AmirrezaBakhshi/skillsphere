@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.projects.infrastructure.django.models import Project
 from apps.search.domain.exceptions import SearchUnavailableError
+from apps.search.infrastructure.elasticsearch.indices import ensure_indices
 from apps.search.infrastructure.elasticsearch.adapters import (
     ElasticsearchProjectSearch,
     ElasticsearchUserSearch,
@@ -35,6 +36,11 @@ class Command(BaseCommand):
             str(value)
             for value in User.objects.filter(is_active=True).values_list("id", flat=True).iterator()
         }
+
+        try:
+            ensure_indices()
+        except SearchUnavailableError as exc:
+            raise CommandError(f"Elasticsearch reconciliation failed: {exc}") from exc
 
         project_search = ElasticsearchProjectSearch()
         user_search = ElasticsearchUserSearch()
