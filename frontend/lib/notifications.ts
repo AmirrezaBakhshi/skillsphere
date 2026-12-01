@@ -9,9 +9,13 @@ export type Notification = {
   created_at: string;
 };
 
-export async function fetchNotifications(unreadOnly = false): Promise<Notification[]> {
+export async function fetchNotifications(
+  unreadOnly = false,
+  limit = 50,
+  offset = 0,
+): Promise<Notification[]> {
   const { data } = await api.get<Notification[]>("/notifications/", {
-    params: unreadOnly ? { unread: "true" } : undefined,
+    params: { unread: unreadOnly ? "true" : "false", limit, offset },
   });
   return data;
 }
