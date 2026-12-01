@@ -4,11 +4,10 @@ from channels.routing import URLRouter
 from channels.testing import WebsocketCommunicator
 from rest_framework.test import APIClient
 
-from apps.chat.infrastructure.channels.jwt_auth_middleware import JWTAuthMiddlewareStack
+from apps.chat.infrastructure.channels.jwt_auth_middleware import WebSocketTicketAuthMiddlewareStack
 from apps.chat.infrastructure.channels.routing import websocket_urlpatterns
 
-application = JWTAuthMiddlewareStack(URLRouter(websocket_urlpatterns))
-
+application = WebSocketTicketAuthMiddlewareStack(URLRouter(websocket_urlpatterns))
 
 
 @database_sync_to_async
@@ -25,6 +24,7 @@ def _register_sync(email, username):
         {"email": email, "username": username, "password": "S3curePass!23"},
         format="json",
     )
+    assert response.status_code == 200
     return response.data["user"]["id"], response.data["access"]
 
 
@@ -38,7 +38,18 @@ def _start_conversation(access_token, other_user_id):
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
     response = client.post("/api/v1/chat/start/", {"other_user_id": other_user_id}, format="json")
+    assert response.status_code == 201
     return response.data["id"]
+
+
+@database_sync_to_async
+def _issue_ticket(access_token):
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+    response = client.post("/api/v1/chat/ws-ticket/", {}, format="json")
+    assert response.status_code == 201
+    assert response.data["expires_in"] == 30
+    return response.data["ticket"]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -47,27 +58,22 @@ async def test_two_users_exchange_messages_over_websocket():
     user_b_id, access_b = await _register("devon@example.com", "devon")
     conversation_id = await _start_conversation(access_a, user_b_id)
 
-    communicator_a = WebsocketCommunicator(
-        application, f"/ws/chat/{conversation_id}/?token={access_a}"
-    )
+    ticket_a = await _issue_ticket(access_a)
+    communicator_a = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/?ticket={ticket_a}")
     connected_a, _ = await communicator_a.connect()
     assert connected_a
 
-    communicator_b = WebsocketCommunicator(
-        application, f"/ws/chat/{conversation_id}/?token={access_b}"
-    )
+    ticket_b = await _issue_ticket(access_b)
+    communicator_b = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/?ticket={ticket_b}")
     connected_b, _ = await communicator_b.connect()
     assert connected_b
 
     await communicator_a.send_json_to({"body": "hey devon!"})
-
     response_a = await communicator_a.receive_json_from()
     response_b = await communicator_b.receive_json_from()
-
     assert response_a["message"]["body"] == "hey devon!"
     assert response_b["message"]["body"] == "hey devon!"
     assert response_a["message"]["sender_username"] == "amy"
-
     await communicator_a.disconnect()
     await communicator_b.disconnect()
 
@@ -75,24 +81,48 @@ async def test_two_users_exchange_messages_over_websocket():
 @pytest.mark.django_db(transaction=True)
 async def test_non_participant_connection_is_rejected():
     _, access_a = await _register("amy@example.com", "amy")
-    user_b_id, access_b = await _register("devon@example.com", "devon")
+    user_b_id, _ = await _register("devon@example.com", "devon")
     _, access_c = await _register("theo@example.com", "theo")
     conversation_id = await _start_conversation(access_a, user_b_id)
-
-    communicator = WebsocketCommunicator(
-        application, f"/ws/chat/{conversation_id}/?token={access_c}"
-    )
+    ticket_c = await _issue_ticket(access_c)
+    communicator = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/?ticket={ticket_c}")
     connected, _ = await communicator.connect()
     assert connected is False
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_missing_token_is_rejected():
-    user_a_id, access_a = await _register("amy@example.com", "amy")
+async def test_missing_ticket_is_rejected():
+    _, access_a = await _register("amy@example.com", "amy")
     user_b_id, _ = await _register("devon@example.com", "devon")
     conversation_id = await _start_conversation(access_a, user_b_id)
-
     communicator = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/")
+    connected, _ = await communicator.connect()
+    assert connected is False
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_reused_ticket_is_rejected():
+    _, access_a = await _register("amy@example.com", "amy")
+    user_b_id, _ = await _register("devon@example.com", "devon")
+    conversation_id = await _start_conversation(access_a, user_b_id)
+    ticket = await _issue_ticket(access_a)
+
+    first = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/?ticket={ticket}")
+    connected, _ = await first.connect()
+    assert connected
+    await first.disconnect()
+
+    second = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/?ticket={ticket}")
+    connected, _ = await second.connect()
+    assert connected is False
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_access_jwt_query_parameter_is_rejected():
+    _, access_a = await _register("amy@example.com", "amy")
+    user_b_id, _ = await _register("devon@example.com", "devon")
+    conversation_id = await _start_conversation(access_a, user_b_id)
+    communicator = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/?token={access_a}")
     connected, _ = await communicator.connect()
     assert connected is False
 
@@ -102,25 +132,21 @@ async def test_empty_message_returns_error_not_broadcast():
     _, access_a = await _register("amy@example.com", "amy")
     user_b_id, _ = await _register("devon@example.com", "devon")
     conversation_id = await _start_conversation(access_a, user_b_id)
-
-    communicator = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/?token={access_a}")
+    ticket = await _issue_ticket(access_a)
+    communicator = WebsocketCommunicator(application, f"/ws/chat/{conversation_id}/?ticket={ticket}")
     connected, _ = await communicator.connect()
     assert connected
-
     await communicator.send_json_to({"body": "   "})
     response = await communicator.receive_json_from()
-
     assert response["type"] == "error"
     await communicator.disconnect()
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_inactive_user_cannot_open_websocket():
+async def test_inactive_user_cannot_obtain_websocket_ticket():
     user_id, access_token = await _register("inactive@example.com", "inactive")
     await _deactivate_user(user_id)
-
-    communicator = WebsocketCommunicator(
-        application, f"/ws/chat/00000000-0000-0000-0000-000000000000/?token={access_token}"
-    )
-    connected, _ = await communicator.connect()
-    assert connected is False
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+    response = await database_sync_to_async(client.post)("/api/v1/chat/ws-ticket/", {}, format="json")
+    assert response.status_code in (401, 403)

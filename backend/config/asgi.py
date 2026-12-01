@@ -8,20 +8,17 @@ django.setup()
 
 django_asgi_app = get_asgi_application()
 
-# Imported after django.setup() / get_asgi_application(): these modules
-# import Django models, which aren't ready to import until app registry
-# setup has finished.
+# Imported after Django setup because these modules import Django models.
 from channels.routing import ProtocolTypeRouter, URLRouter  # noqa: E402
 
 from apps.chat.infrastructure.channels.jwt_auth_middleware import (  # noqa: E402
-    JWTAuthMiddlewareStack,
+    WebSocketTicketAuthMiddlewareStack,
 )
 from apps.chat.infrastructure.channels.routing import websocket_urlpatterns  # noqa: E402
 
 application = ProtocolTypeRouter(
     {
         "http": django_asgi_app,
-        "websocket": JWTAuthMiddlewareStack(URLRouter(websocket_urlpatterns)),
+        "websocket": WebSocketTicketAuthMiddlewareStack(URLRouter(websocket_urlpatterns)),
     }
 )
-

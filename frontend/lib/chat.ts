@@ -1,5 +1,4 @@
 import { api } from "@/lib/api";
-import { useAuthStore } from "@/store/authStore";
 
 export type ChatMessage = {
   id: number;
@@ -33,20 +32,13 @@ export async function fetchMessages(conversationId: string): Promise<ChatMessage
   return data;
 }
 
-/**
- * WebSockets can't send a normal Authorization header from the browser,
- * so the access token travels as a query param instead - see
- * apps/chat/infrastructure/channels/jwt_auth_middleware.py on the backend
- * for the matching half of this. This is the one place in the frontend
- * the access token leaves the Zustand store as anything other than a
- * request header; it's still never written to storage, only used
- * in-memory to build this one URL for this one connection attempt.
- */
-export function buildChatSocketUrl(conversationId: string): string {
+export async function requestChatSocketTicket(): Promise<string> {
+  const { data } = await api.post<{ ticket: string; expires_in: number }>("/chat/ws-ticket/", {});
+  return data.ticket;
+}
+
+export function buildChatSocketUrl(conversationId: string, ticket: string): string {
   const httpBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
-  const wsBase = httpBase
-    .replace(/^http/, "ws")
-    .replace(/\/api\/v1$/, "");
-  const token = useAuthStore.getState().accessToken ?? "";
-  return `${wsBase}/ws/chat/${conversationId}/?token=${encodeURIComponent(token)}`;
+  const wsBase = httpBase.replace(/^http/, "ws").replace(/\/api\/v1$/, "");
+  return `${wsBase}/ws/chat/${conversationId}/?ticket=${encodeURIComponent(ticket)}`;
 }

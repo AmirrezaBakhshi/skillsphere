@@ -8,6 +8,10 @@ from .base import env
 
 DEBUG = False
 
+# Override the development-only fallback from base.py. Production must
+# provide a unique secret; startup fails if DJANGO_SECRET_KEY is missing.
+SECRET_KEY = env("DJANGO_SECRET_KEY")
+
 # In production this MUST be your real domain(s) - the insecure "*"
 # default from dev.py is never used here. No fallback default is given
 # on purpose: a missing DJANGO_ALLOWED_HOSTS should fail loudly at
@@ -32,13 +36,10 @@ X_FRAME_OPTIONS = "DENY"
 # The JWT refresh cookie (Stage 1) already sets secure=not settings.DEBUG,
 # so it automatically becomes Secure here without any change needed.
 
-# --- Static & media files ---
-# WhiteNoise serves static files (admin CSS/JS, DRF browsable API assets)
-# directly from Django/Gunicorn - simple and fine at this scale. Media
-# (user-uploaded project files) stays on a shared volume that Nginx also
-# reads directly for efficient serving - see the nginx config's
-# `location /media/` block, which bypasses Django/Gunicorn entirely for
-# actually serving the file bytes.
+# --- Static files ---
+# WhiteNoise serves public static assets. Uploaded project files must
+# remain behind the owner-authorized Django download endpoint; do not
+# expose MEDIA_ROOT through a public Nginx alias or object-storage origin.
 MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 

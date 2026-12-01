@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import {
   buildChatSocketUrl,
+  requestChatSocketTicket,
   ChatMessage,
   Conversation,
   fetchMessages,
@@ -81,19 +82,34 @@ function ChatPageInner() {
     fetchMessages(activeId).then(setMessages).catch(() => setMessages([]));
 
     setConnectionState("connecting");
-    const socket = new WebSocket(buildChatSocketUrl(activeId));
-    socketRef.current = socket;
+    let cancelled = false;
+    let socket: WebSocket | null = null;
 
-    socket.onopen = () => setConnectionState("open");
-    socket.onclose = () => setConnectionState("closed");
-    socket.onmessage = (event) => {
-      const payload = JSON.parse(event.data);
-      if (payload.type === "message") {
-        setMessages((prev) => [...prev, payload.message]);
-      }
+    requestChatSocketTicket()
+      .then((ticket) => {
+        if (cancelled) return;
+        socket = new WebSocket(buildChatSocketUrl(activeId, ticket));
+        socketRef.current = socket;
+        socket.onopen = () => setConnectionState("open");
+        socket.onclose = () => setConnectionState("closed");
+        socket.onmessage = (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            if (payload.type === "message") {
+              setMessages((prev) => [...prev, payload.message]);
+            }
+          } catch {
+            // Ignore malformed server frames rather than breaking the chat UI.
+          }
+        };
+      })
+      .catch(() => setConnectionState("closed"));
+
+    return () => {
+      cancelled = true;
+      socket?.close();
+      if (socketRef.current === socket) socketRef.current = null;
     };
-
-    return () => socket.close();
   }, [activeId]);
 
   useEffect(() => {
