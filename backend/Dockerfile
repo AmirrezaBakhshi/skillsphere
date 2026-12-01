@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN chmod +x entrypoint.sh
+# Both entrypoints are invoked directly by Docker/Compose and must be executable.
+RUN chmod +x entrypoint.sh entrypoint.prod.sh
 
 ENTRYPOINT ["./entrypoint.sh"]
