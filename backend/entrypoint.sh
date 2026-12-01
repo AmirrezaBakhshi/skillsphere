@@ -3,7 +3,7 @@ set -e
 
 echo "Waiting for postgres..."
 until python3 -c "
-import os, sys, psycopg2
+import os, psycopg2
 psycopg2.connect(os.environ['DATABASE_URL'].replace('postgres://', 'postgresql://'))
 " 2>/dev/null; do
   sleep 1
@@ -12,16 +12,30 @@ echo "Postgres is up."
 
 python3 manage.py migrate --noinput
 
-if [ "$DJANGO_SUPERUSER_EMAIL" ]; then
-  python3 manage.py shell -c "
+# Pass credentials through the process environment rather than interpolating
+# them into Python source code. This keeps quotes/special characters in
+# passwords from becoming executable code during container startup.
+if [ -n "${DJANGO_SUPERUSER_EMAIL:-}" ]; then
+  python3 manage.py shell <<'PY'
+import os
 from apps.users.infrastructure.django.models import User
-if not User.objects.filter(email='$DJANGO_SUPERUSER_EMAIL').exists():
+
+email = os.environ["DJANGO_SUPERUSER_EMAIL"]
+username = os.environ.get("DJANGO_SUPERUSER_USERNAME", "")
+password = os.environ.get("DJANGO_SUPERUSER_PASSWORD", "")
+
+if not User.objects.filter(email=email).exists():
+    if not username or not password:
+        raise SystemExit(
+            "DJANGO_SUPERUSER_USERNAME and DJANGO_SUPERUSER_PASSWORD "
+            "are required when DJANGO_SUPERUSER_EMAIL is set."
+        )
     User.objects.create_superuser(
-        email='$DJANGO_SUPERUSER_EMAIL',
-        username='$DJANGO_SUPERUSER_USERNAME',
-        password='$DJANGO_SUPERUSER_PASSWORD',
+        email=email,
+        username=username,
+        password=password,
     )
-"
+PY
 fi
 
 exec python3 manage.py runserver 0.0.0.0:8000
