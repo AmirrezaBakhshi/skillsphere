@@ -1,5 +1,5 @@
 import { api } from "@/lib/api";
-import { AuthUser } from "@/store/authStore";
+import { AuthUser, useAuthStore } from "@/store/authStore";
 
 type AuthResponse = {
   user: AuthUser;
@@ -38,17 +38,29 @@ export async function loginWithGoogle(idToken: string): Promise<AuthResponse> {
   return data;
 }
 
-export async function restoreSession(): Promise<void> {
-  const { api } = await import("@/lib/api");
-  const { useAuthStore } = await import("@/store/authStore");
+let restoreInFlight: Promise<void> | null = null;
 
-  try {
-    const { data: tokenData } = await api.post<{ access: string }>("/auth/refresh/");
-    useAuthStore.getState().setAccessToken(tokenData.access);
+/**
+ * Restore the in-memory session after a full page reload.
+ * Coalesce concurrent calls (including React Strict Mode effect replay)
+ * because refresh-token rotation makes parallel refresh requests unsafe.
+ */
+export function restoreSession(): Promise<void> {
+  if (restoreInFlight) return restoreInFlight;
 
-    const { data: user } = await api.get<AuthUser>("/auth/me/");
-    useAuthStore.getState().setSession(tokenData.access, user);
-  } catch {
-    useAuthStore.getState().clearSession();
-  }
+  restoreInFlight = (async () => {
+    try {
+      const { data: tokenData } = await api.post<{ access: string }>("/auth/refresh/");
+      useAuthStore.getState().setAccessToken(tokenData.access);
+
+      const { data: user } = await api.get<AuthUser>("/auth/me/");
+      useAuthStore.getState().setSession(tokenData.access, user);
+    } catch {
+      useAuthStore.getState().clearSession();
+    }
+  })().finally(() => {
+    restoreInFlight = null;
+  });
+
+  return restoreInFlight;
 }
