@@ -27,3 +27,25 @@ def test_indexing_task_logs_when_retries_are_exhausted(caplog):
 
     assert "abandoned after retries were exhausted" in caplog.text
     task.retry.assert_called_once()
+
+
+def test_delete_project_document_task_uses_idempotent_adapter(monkeypatch):
+    from apps.search import tasks
+
+    repository = Mock()
+    monkeypatch.setattr(tasks, "ElasticsearchProjectSearch", lambda: repository)
+
+    tasks.delete_project_document_task.run("project-123")
+
+    repository.delete_project.assert_called_once_with("project-123")
+
+
+def test_delete_user_document_task_uses_idempotent_adapter(monkeypatch):
+    from apps.search import tasks
+
+    repository = Mock()
+    monkeypatch.setattr(tasks, "ElasticsearchUserSearch", lambda: repository)
+
+    tasks.delete_user_document_task.run("user-123")
+
+    repository.delete_user.assert_called_once_with("user-123")
