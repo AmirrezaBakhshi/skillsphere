@@ -44,9 +44,15 @@ class GoogleAuthenticationService:
     repository: UserRepository
 
     def authenticate_or_register(self, *, email: str, google_sub: str, username_hint: str) -> UserEntity:
-        user = self.repository.get_or_create_from_google(
-            email=email, google_sub=google_sub, username_hint=username_hint
-        )
+        try:
+            user = self.repository.get_or_create_from_google(
+                email=email, google_sub=google_sub, username_hint=username_hint
+            )
+        except ValueError as exc:
+            # Do not silently replace an existing Google identity linked to
+            # this local account. Surface a generic authentication failure.
+            raise InvalidCredentialsError("Google account could not be authenticated") from exc
+
         if not user.is_active:
-            raise InvalidCredentialsError("This account is inactive")
+            raise InvalidCredentialsError("Google account could not be authenticated")
         return user
