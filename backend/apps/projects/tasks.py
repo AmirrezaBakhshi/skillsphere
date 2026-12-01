@@ -14,11 +14,9 @@ def process_uploaded_project_task(self, project_id):
     """
     Stand-in for real post-upload processing (virus scanning, thumbnail
     generation, format conversion, etc. would all plug in here). For now
-    it: marks the project "processing", computes a checksum of the
-    stored file (proves the file is readable end-to-end and gives a
-    stable identifier for future duplicate-detection), then marks it
-    "ready" and notifies the owner. Any failure marks it "rejected" and
-    sends an error notification instead of silently losing the upload.
+    it marks the project "processing", computes a checksum of the stored
+    file, then marks it "ready". Transient failures are retried while the
+    project remains processing; only exhausted retries mark it rejected.
     """
     try:
         project = Project.objects.get(id=project_id)
@@ -34,13 +32,15 @@ def process_uploaded_project_task(self, project_id):
                 digest.update(chunk)
         checksum = digest.hexdigest()
     except Exception as exc:
-        Project.objects.filter(id=project_id).update(status="rejected")
-        create_notification_task.delay(
-            user_id=str(project.owner_id),
-            verb="project_processing_failed",
-            message=f"We couldn't process '{project.title}' - the file could not be read.",
-            level="error",
-        )
+        if self.request.retries >= self.max_retries:
+            Project.objects.filter(id=project_id).update(status="rejected")
+            create_notification_task.delay(
+                user_id=str(project.owner_id),
+                verb="project_processing_failed",
+                message=f"We couldn't process '{project.title}' - the file could not be read after several attempts.",
+                level="error",
+            )
+            raise
         raise self.retry(exc=exc)
 
     Project.objects.filter(id=project_id).update(status="ready")
