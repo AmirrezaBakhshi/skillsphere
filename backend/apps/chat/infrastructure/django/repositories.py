@@ -3,8 +3,10 @@ from __future__ import annotations
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 
 from apps.chat.domain.entities import ConversationEntity, MessageEntity
+from apps.chat.domain.exceptions import ConversationTargetNotFoundError
 from apps.chat.domain.ports import ChatRepository
 from apps.chat.infrastructure.django.models import Conversation, Message
 
@@ -15,29 +17,32 @@ class DjangoChatRepository(ChatRepository):
     def get_or_create_direct_conversation(
         self, *, user_a_id: UUID, user_b_id: UUID
     ) -> ConversationEntity:
-        # A "direct" conversation is one with exactly these two participants
-        # and no project scope. We fetch candidates sharing user_a as a
-        # participant, then compare each one's actual participant set in
-        # Python - deliberately not done as a single annotated queryset
-        # (chaining .filter(participants__id=...) twice plus
-        # Count("participants") multiplies across the resulting joins and
-        # silently gives the wrong count). At this scale - one person's
-        # direct conversations - fetching candidates and comparing sets is
-        # simple and correct; it would need revisiting only if a single
-        # user could plausibly have thousands of direct conversations.
-        candidates = Conversation.objects.filter(
-            project=None, participants__id=user_a_id
-        ).prefetch_related("participants")
+        # Lock both user rows in a deterministic order. Requests initiated
+        # from opposite sides acquire the same locks in the same order, so
+        # concurrent A->B and B->A requests cannot create duplicate chats.
+        with transaction.atomic():
+            locked_users = list(
+                User.objects.select_for_update()
+                .filter(id__in=[user_a_id, user_b_id], is_active=True)
+                .order_by("pk")
+                .values_list("id", flat=True)
+            )
+            if set(locked_users) != {user_a_id, user_b_id}:
+                raise ConversationTargetNotFoundError("Conversation partner not found")
 
-        target = {user_a_id, user_b_id}
-        for candidate in candidates:
-            participant_ids = set(candidate.participants.values_list("id", flat=True))
-            if participant_ids == target:
-                return self._to_entity(candidate)
+            candidates = Conversation.objects.filter(
+                project=None, participants__id=user_a_id
+            ).prefetch_related("participants")
 
-        conversation = Conversation.objects.create()
-        conversation.participants.set([user_a_id, user_b_id])
-        return self._to_entity(conversation)
+            target = {user_a_id, user_b_id}
+            for candidate in candidates:
+                participant_ids = set(candidate.participants.values_list("id", flat=True))
+                if participant_ids == target:
+                    return self._to_entity(candidate)
+
+            conversation = Conversation.objects.create()
+            conversation.participants.set([user_a_id, user_b_id])
+            return self._to_entity(conversation)
 
     def list_conversations_for_user(self, user_id: UUID) -> list[ConversationEntity]:
         conversations = Conversation.objects.filter(participants__id=user_id).prefetch_related(

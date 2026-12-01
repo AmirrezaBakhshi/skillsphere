@@ -3,6 +3,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from apps.chat.application.services import ListMessagesService, SendMessageService
 from apps.chat.domain.exceptions import NotAParticipantError
+from apps.chat.infrastructure.django.message_rate_limit import consume_chat_message_slot
 from apps.chat.infrastructure.django.repositories import DjangoChatRepository
 
 
@@ -40,8 +41,18 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
     async def receive_json(self, content, **kwargs):
+        if not isinstance(content, dict):
+            await self.send_json({"type": "error", "detail": "Message payload must be an object"})
+            return
         body = content.get("body", "")
+        if not isinstance(body, str):
+            await self.send_json({"type": "error", "detail": "Message body must be text"})
+            return
         user = self.scope["user"]
+
+        if not await self._consume_message_slot(user.id):
+            await self.send_json({"type": "error", "detail": "Message rate limit exceeded"})
+            return
 
         try:
             message = await self._send_message(user.id, body)
@@ -78,6 +89,10 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             )
             is not None
         )
+
+    @database_sync_to_async
+    def _consume_message_slot(self, user_id):
+        return consume_chat_message_slot(user_id)
 
     @database_sync_to_async
     def _send_message(self, sender_id, body):
