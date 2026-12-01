@@ -153,11 +153,14 @@ class Command(BaseCommand):
         )
 
         alex = collaborators[0]
-        conversation = (
-            Conversation.objects.filter(participants=demo_user)
-            .annotate(participant_count=Count("participants"))
-            .filter(participant_count=2, participants=alex)
-            .first()
+        conversation = next(
+            (
+                item
+                for item in Conversation.objects.filter(participants=demo_user).prefetch_related("participants")
+                if {participant.pk for participant in item.participants.all()}
+                == {demo_user.pk, alex.pk}
+            ),
+            None,
         )
         if conversation is None:
             conversation = Conversation.objects.create()
