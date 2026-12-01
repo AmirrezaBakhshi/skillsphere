@@ -1,15 +1,9 @@
 version: "3.9"
 
-# Production overlay. Key differences from docker-compose.yml (dev):
-# - Nginx is the only service publishing ports to the host (80/443).
-#   Everything else is reachable only on the internal Docker network -
-#   see DOCUMENTATION_STAGE6.md section 1 for why this matters.
-# - No source-code bind mounts (dev's live-reload volumes are gone) -
-#   what's in the built image is what runs, same as a real deployment.
-# - Backend runs entrypoint.prod.sh (migrate + collectstatic + Daphne)
-#   instead of dev's runserver-based entrypoint.sh.
-# - Frontend is built via Dockerfile.prod's multi-stage build (a compiled
-#   `next build` served by `node server.js`), not `next dev`.
+# Production-oriented overlay. Nginx is the only service publishing host
+# ports; application and data services stay on the private Compose network.
+# This configuration is provided as a deployment template, not evidence
+# that the project has been deployed or production-operated.
 #
 # Usage:
 #   docker compose -f docker-compose.prod.yml --env-file backend/.env.prod up --build
@@ -68,12 +62,20 @@ services:
         condition: service_started
       elasticsearch:
         condition: service_started
+    healthcheck:
+      # The port opens only after migrations and collectstatic complete and
+      # Daphne starts, so the worker can wait for backend initialization.
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
   celery_worker:
     build: ./backend
     entrypoint: []
-    command: sh -c "python3 manage.py migrate --noinput && celery -A config worker -l info"
+    command: ["celery", "-A", "config", "worker", "-l", "info"]
     env_file: ./backend/.env.prod
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.prod
@@ -83,7 +85,7 @@ services:
     volumes:
       - media_files:/app/media
     depends_on:
-      db:
+      backend:
         condition: service_healthy
       redis:
         condition: service_started
