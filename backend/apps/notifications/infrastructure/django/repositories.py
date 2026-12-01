@@ -12,11 +12,14 @@ class DjangoNotificationRepository(NotificationRepository):
         row = Notification.objects.create(user_id=user_id, verb=verb, message=message, level=level)
         return self._to_entity(row)
 
-    def list_for_user(self, user_id: UUID, unread_only: bool = False) -> list[NotificationEntity]:
+    def list_for_user(
+        self, user_id: UUID, unread_only: bool = False, limit: int = 50, offset: int = 0
+    ) -> list[NotificationEntity]:
         qs = Notification.objects.filter(user_id=user_id)
         if unread_only:
             qs = qs.filter(is_read=False)
-        return [self._to_entity(row) for row in qs]
+        rows = qs.order_by("-created_at", "-id")[offset : offset + limit]
+        return [self._to_entity(row) for row in rows]
 
     def mark_read(self, *, notification_id: int, user_id: UUID) -> NotificationEntity | None:
         updated = Notification.objects.filter(id=notification_id, user_id=user_id).update(is_read=True)
