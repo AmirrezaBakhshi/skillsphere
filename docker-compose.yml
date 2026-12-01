@@ -40,6 +40,9 @@ services:
 
   backend:
     build: ./backend
+    # The source bind mount below can mask image-layer executable bits.
+    # Invoke the development entrypoint through sh so local/CI startup is reliable.
+    entrypoint: ["sh", "./entrypoint.sh"]
     env_file: ./backend/.env
     environment:
       DATABASE_URL: postgres://skillsphere:skillsphere@db:5432/skillsphere
