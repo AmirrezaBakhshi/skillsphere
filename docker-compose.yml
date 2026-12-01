@@ -63,7 +63,18 @@ services:
   celery_worker:
     build: ./backend
     entrypoint: []
-    command: sh -c "python3 manage.py migrate --noinput && celery -A config worker -l info"
+    # The backend entrypoint owns schema migrations. The worker waits until
+    # they are applied instead of racing the backend against the same database.
+    command: >-
+      sh -c 'for attempt in $(seq 1 120); do
+        if python3 manage.py migrate --check --noinput; then
+          exec celery -A config worker -l info;
+        fi;
+        echo "Waiting for backend database migrations ($attempt/120)...";
+        sleep 2;
+      done;
+      echo "Timed out waiting for backend database migrations." >&2;
+      exit 1'
     env_file: ./backend/.env
     environment:
       DATABASE_URL: postgres://skillsphere:skillsphere@db:5432/skillsphere
@@ -77,6 +88,8 @@ services:
       redis:
         condition: service_started
       elasticsearch:
+        condition: service_started
+      backend:
         condition: service_started
 
   frontend:
