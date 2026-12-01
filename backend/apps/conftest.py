@@ -1,3 +1,4 @@
+from django.core.cache import cache
 import pytest
 from rest_framework.test import APIClient
 
@@ -20,3 +21,9 @@ def authed_client(db):
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
     client.user_id = response.data["user"]["id"]
     return client
+
+
+@pytest.fixture(autouse=True)
+def clear_shared_cache_between_tests():
+    """Keep shared Redis-backed throttling state isolated per test."""
+    cache.clear()

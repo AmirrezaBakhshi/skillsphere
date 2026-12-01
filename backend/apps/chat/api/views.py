@@ -19,6 +19,7 @@ from apps.chat.application.services import (
 from apps.chat.domain.exceptions import NotAParticipantError
 from apps.chat.infrastructure.django.repositories import DjangoChatRepository
 from apps.chat.infrastructure.django.websocket_tickets import issue_websocket_ticket
+from apps.chat.api.throttles import WebSocketTicketRateThrottle
 
 _repository = DjangoChatRepository()
 
@@ -27,6 +28,7 @@ class CreateWebSocketTicketView(APIView):
     """Issue a one-time credential for the browser's next WebSocket handshake."""
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = [WebSocketTicketRateThrottle]
 
     def post(self, request):
         ticket = issue_websocket_ticket(request.user)

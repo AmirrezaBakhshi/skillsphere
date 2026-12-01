@@ -21,6 +21,13 @@ from apps.users.infrastructure.django.google_oauth import verify_google_id_token
 from apps.users.infrastructure.django.models import User
 from apps.users.infrastructure.django.repositories import DjangoUserRepository
 from apps.users.tasks import send_welcome_email_task
+from apps.users.api.throttles import (
+    GoogleLoginRateThrottle,
+    LoginRateThrottle,
+    LogoutRateThrottle,
+    RefreshRateThrottle,
+    RegistrationRateThrottle,
+)
 
 _repository = DjangoUserRepository()
 
@@ -55,6 +62,7 @@ def _auth_response(entity) -> Response:
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [RegistrationRateThrottle]
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
@@ -72,6 +80,7 @@ class RegisterView(APIView):
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [LoginRateThrottle]
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
@@ -83,6 +92,7 @@ class LoginView(APIView):
 
 class GoogleLoginView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [GoogleLoginRateThrottle]
 
     def post(self, request):
         serializer = GoogleLoginSerializer(data=request.data)
@@ -105,6 +115,7 @@ class GoogleLoginView(APIView):
 
 class RefreshView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [RefreshRateThrottle]
 
     def post(self, request):
         raw_refresh = request.COOKIES.get(settings.JWT_REFRESH_COOKIE_NAME)
@@ -144,6 +155,7 @@ class RefreshView(APIView):
 
 class LogoutView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [LogoutRateThrottle]
 
     def post(self, request):
         raw_refresh = request.COOKIES.get(settings.JWT_REFRESH_COOKIE_NAME)
