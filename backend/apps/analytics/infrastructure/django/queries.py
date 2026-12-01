@@ -24,11 +24,11 @@ _TREND_WINDOW_DAYS = 14
 
 def _daily_counts(queryset, date_field: str = "created_at") -> list[DailyCount]:
     """
-    Turns any queryset with a datetime field into a day-by-day count for
-    the trailing _TREND_WINDOW_DAYS, filling in zero for days with no
-    rows so charts don't show gaps.
+    Turns a queryset with a datetime field into a day-by-day count for
+    the trailing trend window, filling in zero-count days.
     """
-    since = timezone.now() - timedelta(days=_TREND_WINDOW_DAYS)
+    now = timezone.now()
+    since = now - timedelta(days=_TREND_WINDOW_DAYS)
     rows = (
         queryset.filter(**{f"{date_field}__gte": since})
         .annotate(day=TruncDate(date_field))
@@ -38,11 +38,20 @@ def _daily_counts(queryset, date_field: str = "created_at") -> list[DailyCount]:
     )
     counts_by_day = {row["day"].isoformat(): row["count"] for row in rows}
 
-    result = []
-    for i in range(_TREND_WINDOW_DAYS - 1, -1, -1):
-        day = (timezone.now() - timedelta(days=i)).date().isoformat()
-        result.append(DailyCount(date=day, count=counts_by_day.get(day, 0)))
-    return result
+    return [
+        DailyCount(
+            date=(now - timedelta(days=offset)).date().isoformat(),
+            count=counts_by_day.get(
+                (now - timedelta(days=offset)).date().isoformat(), 0
+            ),
+        )
+        for offset in range(_TREND_WINDOW_DAYS - 1, -1, -1)
+    ]
+
+
+def _count_from_statuses(status_counts: dict[str, int]) -> int:
+    """Derive the total from the grouped status query instead of issuing COUNT(*)."""
+    return sum(status_counts.values())
 
 
 class DjangoAnalyticsQueries(AnalyticsQueryPort):
@@ -58,7 +67,7 @@ class DjangoAnalyticsQueries(AnalyticsQueryPort):
         activity = _daily_counts(ActivityLog.objects.filter(user_id=user_id))
 
         return UserDashboardStats(
-            total_projects=projects.count(),
+            total_projects=_count_from_statuses(status_counts),
             projects_ready=status_counts.get("ready", 0),
             projects_processing=status_counts.get("processing", 0)
             + status_counts.get("pending", 0),
@@ -84,7 +93,7 @@ class DjangoAnalyticsQueries(AnalyticsQueryPort):
 
         return AdminDashboardStats(
             total_users=User.objects.count(),
-            total_projects=projects.count(),
+            total_projects=_count_from_statuses(status_counts),
             total_downloads=total_downloads,
             projects_by_status=status_counts,
             signups_last_14_days=_daily_counts(User.objects.all(), date_field="date_joined"),
