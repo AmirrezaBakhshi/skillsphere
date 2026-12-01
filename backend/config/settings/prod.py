@@ -46,6 +46,7 @@ STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 # --- CORS ---
 # No wildcard, no default - production CORS origins must be explicit.
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS")
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS")
 
 # --- Logging ---
 # Plain structured-ish console logging - a real deployment would ship
