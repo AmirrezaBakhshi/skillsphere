@@ -19,7 +19,10 @@ jobs:
         run: |
           DEMO_PASSWORD=$(python -c 'import secrets; print(secrets.token_urlsafe(24))')
           cp backend/.env.example backend/.env
-          printf '\nDJANGO_SECRET_KEY=%s\nDEBUG=True\nDJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend\nSKILLSPHERE_DEMO_PASSWORD=%s\n' "$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" "$DEMO_PASSWORD" >> backend/.env
+          sed -i "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')|" backend/.env
+          sed -i 's|^DEBUG=.*|DEBUG=True|' backend/.env
+          sed -i 's|^DJANGO_ALLOWED_HOSTS=.*|DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend|' backend/.env
+          printf '\nSKILLSPHERE_DEMO_PASSWORD=%s\n' "$DEMO_PASSWORD" >> backend/.env
           echo "SKILLSPHERE_DEMO_PASSWORD=$DEMO_PASSWORD" >> "$GITHUB_ENV"
           cp frontend/.env.example frontend/.env.local
       - name: Start stack
