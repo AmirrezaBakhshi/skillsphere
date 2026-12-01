@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthSidePanel } from "@/components/AuthSidePanel";
 import { PasswordInput } from "@/components/PasswordInput";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { login } from "@/lib/auth";
 import { useAuthStore } from "@/store/authStore";
 
@@ -82,12 +83,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <button
-            type="button"
-            className="focus-ring mt-3 w-full rounded border border-line px-4 py-2.5 text-sm font-medium text-ink transition hover:border-ink"
-          >
-            Continue with Google
-          </button>
+          <GoogleSignInButton />
 
           <p className="mt-6 text-sm text-graphite">
             New here?{" "}

@@ -79,12 +79,19 @@ function ChatPageInner() {
   useEffect(() => {
     if (!activeId) return;
 
-    fetchMessages(activeId).then(setMessages).catch(() => setMessages([]));
-
-    setConnectionState("connecting");
     let cancelled = false;
     let socket: WebSocket | null = null;
+    setMessages([]);
+    setConnectionState("connecting");
 
+    fetchMessages(activeId).then((items) => {
+      if (!cancelled) setMessages(items);
+    }).catch(() => {
+      if (!cancelled) setMessages([]);
+    });
+
+    // The short-lived ticket is obtained over the authenticated REST API.
+    // The reusable access JWT is never placed in the WebSocket URL.
     requestChatSocketTicket()
       .then((ticket) => {
         if (cancelled) return;
@@ -92,6 +99,7 @@ function ChatPageInner() {
         socketRef.current = socket;
         socket.onopen = () => setConnectionState("open");
         socket.onclose = () => setConnectionState("closed");
+        socket.onerror = () => setConnectionState("closed");
         socket.onmessage = (event) => {
           try {
             const payload = JSON.parse(event.data);
@@ -99,11 +107,13 @@ function ChatPageInner() {
               setMessages((prev) => [...prev, payload.message]);
             }
           } catch {
-            // Ignore malformed server frames rather than breaking the chat UI.
+            // Ignore malformed server frames; do not crash the chat view.
           }
         };
       })
-      .catch(() => setConnectionState("closed"));
+      .catch(() => {
+        if (!cancelled) setConnectionState("closed");
+      });
 
     return () => {
       cancelled = true;
