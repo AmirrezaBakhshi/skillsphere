@@ -42,9 +42,10 @@ class Command(BaseCommand):
                 "bio": "Full-stack developer exploring backend systems and practical AI.",
             },
         )
-        if created:
-            demo_user.set_password(password)
-            demo_user.save(update_fields=["password"])
+        # Make repeated local seeding deterministic: the documented demo
+        # credential must remain usable even when the user already exists.
+        demo_user.set_password(password)
+        demo_user.save(update_fields=["password"])
 
         collaborators = []
         for email, username, first_name, bio in [
