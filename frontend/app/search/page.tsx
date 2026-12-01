@@ -22,6 +22,8 @@ export default function SearchPage() {
     if (!query.trim()) {
       setProjects([]);
       setUsers([]);
+      setError(null);
+      setIsSearching(false);
       return;
     }
 
