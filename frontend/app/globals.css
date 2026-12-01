@@ -4,6 +4,8 @@
 
 :root {
   color-scheme: light;
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-body: Arial, Helvetica, sans-serif;
 }
 
 body {
