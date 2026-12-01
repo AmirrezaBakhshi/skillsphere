@@ -21,10 +21,10 @@ DEFAULT_MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
 # Content-Type header. This is format identification, not malware scanning.
 _FILE_SIGNATURES = {
     "application/pdf": lambda header: header.startswith(b"%PDF-"),
-    "application/zip": lambda header: header.startswith((b"PK\\x03\\x04", b"PK\\x05\\x06", b"PK\\x07\\x08")),
-    "application/x-zip-compressed": lambda header: header.startswith((b"PK\\x03\\x04", b"PK\\x05\\x06", b"PK\\x07\\x08")),
-    "image/png": lambda header: header.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
-    "image/jpeg": lambda header: header.startswith(b"\\xff\\xd8\\xff"),
+    "application/zip": lambda header: header.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")),
+    "application/x-zip-compressed": lambda header: header.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")),
+    "image/png": lambda header: header.startswith(b"\x89PNG\r\n\x1a\n"),
+    "image/jpeg": lambda header: header.startswith(b"\xff\xd8\xff"),
 }
 
 
