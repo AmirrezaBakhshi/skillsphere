@@ -12,7 +12,7 @@ class NotificationRepository(ABC):
         ...
 
     @abstractmethod
-    def list_for_user(self, user_id: UUID, unread_only: bool = False) -> list[NotificationEntity]:
+    def list_for_user(self, user_id: UUID, unread_only: bool = False, limit: int = 50, offset: int = 0) -> list[NotificationEntity]:
         ...
 
     @abstractmethod
