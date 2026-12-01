@@ -2,6 +2,12 @@ name: SkillSphere demo screenshots
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "docker-compose.yml"
+      - ".github/workflows/skillsphere-demo.yml"
 
 permissions:
   contents: read
