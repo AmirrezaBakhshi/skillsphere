@@ -1,90 +1,116 @@
 # SkillSphere
 
-**A full-stack learning and project-collaboration platform** built with Django, Django REST Framework, Next.js, PostgreSQL, Redis, Celery, Elasticsearch, and Django Channels.
+[![CI](https://github.com/AmirrezaBakhshi/skillsphere/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/AmirrezaBakhshi/skillsphere/actions/workflows/backend-tests.yml)
 
-SkillSphere brings project publishing, discovery, collaboration, messaging, notifications, and personalized recommendations into one application. The backend is organized around bounded contexts and uses ports-and-adapters boundaries to keep core use cases testable independently of infrastructure.
+**A full-stack learning, project-discovery, and collaboration platform** built with Django, Django REST Framework, Next.js, PostgreSQL, Redis, Celery, Elasticsearch, and Django Channels.
 
-> **Project status:** This repository is a development/portfolio project. It is not presented as a deployed production service. Review the current `main` branch and the open pull requests for the exact implementation and security-hardening status.
+SkillSphere brings project publishing, discovery, collaboration, messaging, notifications, and personalized recommendations into one application. The backend is a modular monolith with domain-oriented application boundaries and ports-and-adapters patterns where they provide meaningful separation.
+
+> **Project status:** SkillSphere is a development and portfolio project. It is not currently deployed as a public service. The claims below describe the implementation on `main`; they do not imply production operation, live OAuth credentials, or malware scanning.
 
 ## Product capabilities
 
-- **Accounts:** email/password registration and login, Google sign-in, JWT-based API authentication, and refresh-token cookies.
-- **Project publishing:** upload projects, validate supported file formats and size, process uploads asynchronously, and manage project status.
-- **Discovery:** search projects and users through Elasticsearch, including project tags.
-- **Collaboration:** direct conversations, REST message history, and real-time messaging over WebSockets.
-- **Notifications and activity:** in-app notifications, read state, email-task integration, and user activity history.
+- **Accounts:** email/password registration and login, Google sign-in, short-lived access tokens, and refresh-cookie session restoration.
+- **Project publishing:** upload supported project files, validate size and file signatures, process uploads asynchronously, and track pending/processing/ready/rejected states.
+- **Private downloads:** owner-authorized downloads are available only after processing succeeds.
+- **Discovery:** search projects and users with Elasticsearch, including project tags and readiness filtering.
+- **Collaboration:** direct conversations, paginated REST message history, and real-time messaging over WebSockets.
+- **Notifications and activity:** in-app notifications with read state and bounded pagination, email-task integration, and user activity history.
 - **Analytics:** user dashboards and staff-only system analytics.
 - **Recommendations:** explainable content-based project recommendations using tag and description similarity, with a popularity fallback for new users.
 
 ## Architecture
 
-SkillSphere is structured as a modular monolith. Each Django app represents a business capability; the `users` context demonstrates the ports-and-adapters approach most explicitly.
+SkillSphere is a **modular monolith**. Each Django app owns a business capability; application services coordinate use cases, domain types express business concepts, and infrastructure adapters handle Django ORM and external systems. The pattern is used where it provides a useful boundary rather than imposed identically on every app.
 
-```text
-Frontend (Next.js / React / TypeScript)
-        |
-        | HTTP / REST                 WebSocket
-        v                                v
-Django REST API                    Django Channels
-        |                                |
-        +---------------+----------------+
-                        |
-              Application use cases
-                        |
-              Domain models and ports
-                        |
-          Infrastructure adapters / ORM
-                        |
-     PostgreSQL | Redis | Elasticsearch
-                        |
-                 Celery workers
+```mermaid
+flowchart TB
+    Browser["Next.js browser client"]
+    API["Django REST API"]
+    WS["Django Channels"]
+    Apps["Application use cases"]
+    Domain["Domain rules and ports"]
+    Adapters["Django ORM and infrastructure adapters"]
+    PG[("PostgreSQL")]
+    Redis[("Redis")]
+    ES[("Elasticsearch")]
+    Celery["Celery workers"]
+
+    Browser -->|HTTP / REST| API
+    Browser -->|WebSocket with one-time ticket| WS
+    API --> Apps
+    WS --> Apps
+    Apps --> Domain
+    Apps --> Adapters
+    Adapters --> PG
+    API --> Redis
+    WS --> Redis
+    Celery --> Redis
+    Celery --> Adapters
+    Adapters --> ES
 ```
 
 Typical backend context layout:
 
 ```text
 backend/apps/<context>/
-  domain/             Entities, value objects, ports, domain rules
+  domain/             Entities, exceptions, ports, domain rules
   application/        Use cases and application services
   infrastructure/     Django ORM, external services, adapters
   api/                DRF serializers, views, and URL routing
 ```
 
-Not every context necessarily has every directory; the structure is applied where it provides a useful boundary rather than as a rigid template.
+See [docs/architecture.md](docs/architecture.md) for request lifecycles, background processing, WebSocket authentication, and integration boundaries.
 
-### Main technology choices
+### Technology stack
 
 | Layer | Technologies |
 |---|---|
 | Frontend | Next.js 14, React 18, TypeScript, Tailwind CSS |
-| API | Python, Django 4.2, Django REST Framework |
-| Authentication | SimpleJWT, HttpOnly refresh-token cookie, Google sign-in |
-| Persistence | PostgreSQL |
-| Cache and messaging | Redis, Django Channels |
+| API | Python 3.12, Django 4.2, Django REST Framework |
+| Authentication | SimpleJWT, HttpOnly refresh cookie, CSRF protection, Google Identity Services |
+| Persistence | PostgreSQL 15 |
+| Cache and messaging | Redis 7, Django Channels |
 | Background processing | Celery |
-| Search | Elasticsearch |
-| Deployment tooling | Docker Compose, Nginx, Daphne, ASGI |
+| Search | Elasticsearch 7 |
+| Local infrastructure | Docker Compose, Nginx, Daphne, ASGI |
+
+## Security and engineering controls
+
+The repository includes the following implemented safeguards:
+
+- **Cookie authentication:** short-lived access tokens, rotating refresh tokens, CSRF validation for unsafe cookie-authenticated requests, and explicit trusted origins.
+- **Google account linking:** an existing linked Google subject cannot be silently replaced; inactive accounts are rejected.
+- **Shared rate limits:** Redis-backed limits for registration (5/hour/IP), password and Google login (10/minute/IP), refresh and logout (30/minute/IP), WebSocket ticket issuance (30/minute/user), and chat messages (20/minute/user).
+- **WebSocket authentication:** the browser obtains a single-use ticket with a 30-second lifetime; reusable JWTs are not placed in WebSocket query strings.
+- **Chat integrity:** PostgreSQL row locks are acquired in deterministic order to prevent duplicate direct conversations under concurrent requests. Recipient visibility and message-history cursors are validated.
+- **Project files:** upload size is configurable (25 MB by default); supported formats are checked by binary signatures; downloads require ownership and a `ready` project state, use Django storage streams, and set private/no-store and `nosniff` headers.
+- **Storage lifecycle:** deleted project files are removed only after the database transaction commits, so a rollback does not orphan a valid record without its file.
+- **Background retries:** transient project-processing failures remain in `processing`; the project is marked `rejected` only after retries are exhausted.
+- **Search consistency:** `reconcile_search` compares Elasticsearch documents with eligible PostgreSQL records using bounded batches.
+
+Important scope distinctions:
+
+- File-signature checks identify file formats; they are **not malware scanning** or content sanitization.
+- Application-level throttling is an abuse-control layer, not a substitute for reverse-proxy/WAF controls.
+- PostgreSQL row-locking behavior is relied on for concurrent direct-chat creation.
+- Content-based recommendations are explainable heuristics, not a trained machine-learning model.
+- Docker Compose configuration is included, but a production deployment and its operational controls have not been verified.
 
 ## Local development
-
-The simplest way to start the full stack is Docker Compose.
 
 ### Prerequisites
 
 - Docker Engine
 - Docker Compose plugin
 
-### Start the application
+### Start the full stack
 
 ```bash
-# Backend environment
 cp backend/.env.example backend/.env
-
-# Frontend environment
 cp frontend/.env.example frontend/.env.local
 
-# Set a strong local DJANGO_SECRET_KEY and the required database/
-# service values in backend/.env before starting.
+# Replace the local Django secret and any credentials you intend to use.
 docker compose up --build
 ```
 
@@ -95,8 +121,11 @@ Default local endpoints:
 | Frontend | http://localhost:3000 |
 | Backend API | http://localhost:8000 |
 | Django admin | http://localhost:8000/admin |
+| Elasticsearch | http://localhost:9200 |
 
-The backend entrypoint applies migrations and can create a superuser when the corresponding `DJANGO_SUPERUSER_*` environment variables are configured.
+For Google sign-in, configure the same OAuth client ID in `backend/.env` (`GOOGLE_OAUTH_CLIENT_ID`) and `frontend/.env.local` (`NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID`). Local cookie-authenticated requests use the exact frontend origin in `CSRF_TRUSTED_ORIGINS`. Shared API throttling uses `API_CACHE_URL`, separate from the Redis database used by Celery and Channels.
+
+The backend entrypoint applies migrations. A local superuser can be created when the corresponding `DJANGO_SUPERUSER_*` environment variables are set.
 
 ### Run services individually
 
@@ -121,45 +150,43 @@ npm install
 npm run dev
 ```
 
-The backend requires its configured PostgreSQL/Redis services for the full feature set. Elasticsearch is required for live search functionality.
+The full feature set requires PostgreSQL and Redis. Elasticsearch is required for live search and search-index reconciliation.
 
-## Testing
+## Testing and maintenance
 
-Backend tests:
+Backend:
 
 ```bash
 cd backend
 pytest
 ```
 
-The complete integration suite may require PostgreSQL and Redis. Use the same service URLs configured for the local Docker Compose environment. Search business logic includes tests against fake port implementations; those tests do not replace a smoke test of a running Elasticsearch service.
+The integration suite uses PostgreSQL and Redis. GitHub Actions runs backend checks and frontend lint/build validation.
 
-Frontend checks:
+Frontend:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run lint
 npm run build
 ```
 
-## Security and engineering notes
+Search-index reconciliation (requires a reachable Elasticsearch service):
 
-Security-sensitive behavior should be evaluated against the exact branch being reviewed. The repository has an active hardening effort covering refresh-token rotation, OAuth identity handling, private project downloads, WebSocket credentials, CSRF, rate limiting, chat authorization, and upload lifecycle handling.
+```bash
+cd backend
+python manage.py reconcile_search --dry-run
+python manage.py reconcile_search
+```
 
-The corresponding changes are being reviewed in separate pull requests rather than being described as already merged into `main`. See the [open pull requests](https://github.com/AmirrezaBakhshi/skillsphere/pulls) for implementation details and CI results.
-
-A few important scope distinctions:
-
-- File signature checks identify supported formats; they are not malware scanning.
-- Application-level throttling is not a substitute for reverse-proxy/WAF controls.
-- A single-server Docker deployment is not evidence of horizontal scalability or operational production readiness.
-- Content-based recommendations are explainable heuristics, not a trained machine-learning model.
+Run the command first with `--dry-run` to inspect stale-document counts. The command is a maintenance operation, not a continuous synchronization service.
 
 ## Repository structure
 
 ```text
 .
+├── .github/workflows/    CI configuration
 ├── backend/              Django project and domain applications
 ├── frontend/             Next.js application
 ├── nginx/                Reverse-proxy configuration
@@ -169,4 +196,4 @@ A few important scope distinctions:
 
 ## License
 
-This project is distributed under the MIT License. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
