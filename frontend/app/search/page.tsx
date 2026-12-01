@@ -22,23 +22,40 @@ export default function SearchPage() {
     if (!query.trim()) {
       setProjects([]);
       setUsers([]);
+      setError(null);
+      setIsSearching(false);
       return;
     }
 
+    const controller = new AbortController();
     setIsSearching(true);
     setError(null);
+    setProjects([]);
+    setUsers([]);
 
     const timeoutId = setTimeout(() => {
-      Promise.all([searchProjects(query), searchUsers(query)])
+      Promise.all([
+        searchProjects(query, { signal: controller.signal }),
+        searchUsers(query, { signal: controller.signal }),
+      ])
         .then(([projectResults, userResults]) => {
           setProjects(projectResults);
           setUsers(userResults);
         })
-        .catch(() => setError("Search is temporarily unavailable - try again shortly."))
-        .finally(() => setIsSearching(false));
+        .catch((requestError) => {
+          if (!controller.signal.aborted) {
+            setError("Search is temporarily unavailable - try again shortly.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setIsSearching(false);
+        });
     }, DEBOUNCE_MS);
 
-    return () => clearTimeout(timeoutId);
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [query]);
 
   return (
