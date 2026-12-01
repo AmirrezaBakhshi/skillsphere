@@ -50,7 +50,23 @@ try {
     { route: "/dashboard", file: "01-dashboard.png", ready: () => page.getByText("Your activity, last 14 days").waitFor() },
     { route: "/projects", file: "02-projects.png", ready: () => page.getByRole("heading", { name: "Projects" }).waitFor() },
     { route: "/notifications", file: "03-notifications.png", ready: () => page.getByRole("heading", { name: "Notifications" }).waitFor() },
-    { route: "/chat", file: "04-messages.png", ready: () => page.getByRole("heading", { name: "Messages" }).waitFor() },
+    {
+      route: "/chat",
+      file: "04-messages.png",
+      ready: async () => {
+        await page.getByRole("heading", { name: "Messages" }).waitFor();
+
+        // The chat page intentionally starts with no conversation selected.
+        // Select the seeded Alex conversation so the screenshot demonstrates
+        // the actual message history instead of an empty conversation pane.
+        const conversation = page.getByRole("button", { name: /alex-designs/ });
+        await conversation.waitFor({ state: "visible" });
+        await conversation.click();
+        await page.getByText(
+          "That makes sense. I can share a few ideas for the project discovery flow."
+        ).waitFor({ state: "visible" });
+      },
+    },
   ];
 
   for (const capture of captures) {
