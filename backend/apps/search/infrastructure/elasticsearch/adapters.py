@@ -36,6 +36,13 @@ class ElasticsearchProjectSearch(ProjectSearchPort):
         except _ES_ERRORS as exc:
             raise SearchUnavailableError("Search index is unreachable") from exc
 
+    def delete_project(self, project_id) -> None:
+        es = get_es_client()
+        try:
+            es.delete(index=PROJECTS_INDEX, id=str(project_id), ignore=[404])
+        except _ES_ERRORS as exc:
+            raise SearchUnavailableError("Search index is unreachable") from exc
+
     def search_projects(self, query: str, limit: int = 20) -> list[ProjectSearchResult]:
         es = get_es_client()
         try:
@@ -85,6 +92,13 @@ class ElasticsearchUserSearch(UserSearchPort):
                 id=str(document.id),
                 body={"username": document.username, "bio": document.bio},
             )
+        except _ES_ERRORS as exc:
+            raise SearchUnavailableError("Search index is unreachable") from exc
+
+    def delete_user(self, user_id) -> None:
+        es = get_es_client()
+        try:
+            es.delete(index=USERS_INDEX, id=str(user_id), ignore=[404])
         except _ES_ERRORS as exc:
             raise SearchUnavailableError("Search index is unreachable") from exc
 

@@ -1,6 +1,7 @@
 import logging
 
 from celery import shared_task
+from celery.exceptions import Retry
 
 from apps.search.domain.entities import ProjectDocument, UserDocument
 from apps.search.domain.exceptions import SearchUnavailableError
@@ -16,22 +17,20 @@ logger = logging.getLogger(__name__)
 
 def _retry_or_give_up(task, exc: SearchUnavailableError) -> None:
     """
-    With a real worker and a real broker, self.retry() defers the task
-    and returns control to the caller immediately - exactly the
-    fire-and-forget behavior .delay() is supposed to have. But
-    self.retry() has no broker to defer to when a task runs eagerly
-    (CELERY_TASK_ALWAYS_EAGER=True, used in tests and local debugging
-    without a worker) - there, it can only raise immediately, which would
-    incorrectly make a best-effort background indexing failure look like
-    it broke whatever *called* .delay() (e.g. registering a new user).
-    This indexing task should never be able to do that, in any execution
-    mode, so a retry() that can't actually be deferred is logged and
-    swallowed here rather than allowed to propagate.
+    Preserve Celery's Retry control-flow exception so the worker can
+    reschedule the task. Only swallow the original search outage once
+    Celery has exhausted its configured retries; a broad Exception
+    handler here would silently disable retries.
     """
     try:
-        raise task.retry(exc=exc)
-    except Exception as retry_exc:
-        logger.warning("Search indexing skipped - Elasticsearch unreachable: %s", retry_exc)
+        task.retry(exc=exc)
+    except Retry:
+        raise
+    except SearchUnavailableError:
+        logger.error(
+            "Search indexing abandoned after retries were exhausted: %s",
+            exc,
+        )
 
 
 @shared_task(bind=True, max_retries=5, default_retry_delay=15)
@@ -63,7 +62,7 @@ def index_project_task(self, project_id):
 def index_user_task(self, user_id):
     from apps.users.infrastructure.django.models import User
 
-    user = User.objects.filter(id=user_id).first()
+    user = User.objects.filter(id=user_id, is_active=True).first()
     if not user:
         return
 
@@ -72,5 +71,21 @@ def index_user_task(self, user_id):
     try:
         ensure_indices()
         IndexUserService(repository=ElasticsearchUserSearch()).index(document)
+    except SearchUnavailableError as exc:
+        _retry_or_give_up(self, exc)
+
+
+@shared_task(bind=True, max_retries=5, default_retry_delay=15)
+def delete_project_document_task(self, project_id):
+    try:
+        ElasticsearchProjectSearch().delete_project(project_id)
+    except SearchUnavailableError as exc:
+        _retry_or_give_up(self, exc)
+
+
+@shared_task(bind=True, max_retries=5, default_retry_delay=15)
+def delete_user_document_task(self, user_id):
+    try:
+        ElasticsearchUserSearch().delete_user(user_id)
     except SearchUnavailableError as exc:
         _retry_or_give_up(self, exc)
