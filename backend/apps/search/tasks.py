@@ -73,3 +73,19 @@ def index_user_task(self, user_id):
         IndexUserService(repository=ElasticsearchUserSearch()).index(document)
     except SearchUnavailableError as exc:
         _retry_or_give_up(self, exc)
+
+
+@shared_task(bind=True, max_retries=5, default_retry_delay=15)
+def delete_project_document_task(self, project_id):
+    try:
+        ElasticsearchProjectSearch().delete_project(project_id)
+    except SearchUnavailableError as exc:
+        _retry_or_give_up(self, exc)
+
+
+@shared_task(bind=True, max_retries=5, default_retry_delay=15)
+def delete_user_document_task(self, user_id):
+    try:
+        ElasticsearchUserSearch().delete_user(user_id)
+    except SearchUnavailableError as exc:
+        _retry_or_give_up(self, exc)
