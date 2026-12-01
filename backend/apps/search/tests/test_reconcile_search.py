@@ -16,6 +16,7 @@ def test_reconcile_search_reports_stale_documents_in_dry_run(monkeypatch, capsys
     users = Mock()
     users.prune_stale_documents.return_value = 2
 
+    monkeypatch.setattr(reconcile_search, "ensure_indices", lambda: None)
     monkeypatch.setattr(reconcile_search, "ElasticsearchProjectSearch", lambda: projects)
     monkeypatch.setattr(reconcile_search, "ElasticsearchUserSearch", lambda: users)
 
@@ -34,6 +35,7 @@ def test_reconcile_search_fails_with_actionable_error(monkeypatch):
 
     projects = Mock()
     projects.prune_stale_documents.side_effect = SearchUnavailableError("unavailable")
+    monkeypatch.setattr(reconcile_search, "ensure_indices", lambda: None)
     monkeypatch.setattr(reconcile_search, "ElasticsearchProjectSearch", lambda: projects)
 
     with pytest.raises(CommandError, match="Elasticsearch reconciliation failed"):
