@@ -17,13 +17,33 @@ await fs.mkdir(outputDir, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
 page.setDefaultTimeout(20_000);
+page.on("pageerror", (error) => console.error("Browser page error:", error.message));
+page.on("requestfailed", (request) => console.error("Browser request failed:", request.method(), request.url(), request.failure()?.errorText));
+page.on("response", async (response) => {
+  if (response.url().includes("/auth/login/") && response.status() >= 400) {
+    console.error("Login API response:", response.status(), await response.text().catch(() => "<response body unavailable>"));
+  }
+});
 
 try {
   await page.goto(`${baseURL}/login`, { waitUntil: "networkidle" });
   await page.getByLabel("Email").fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
-  await page.waitForURL("**/dashboard");
+
+  // Authentication is a client-side request followed by router.push; wait for
+  // either the protected route or the form's visible error so failures explain
+  // themselves instead of surfacing as an opaque navigation timeout.
+  await page.waitForFunction(() => {
+    return window.location.pathname === "/dashboard" ||
+      Boolean(document.querySelector('[role="alert"]')?.textContent?.trim());
+  }, { timeout: 25_000 });
+
+  if (new URL(page.url()).pathname !== "/dashboard") {
+    const message = await page.getByRole("alert").textContent().catch(() => null);
+    throw new Error(`Demo login did not reach /dashboard. Login form reported: ${message ?? "no visible error"}`);
+  }
+
   await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
 
   const captures = [
