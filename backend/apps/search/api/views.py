@@ -2,7 +2,11 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.search.api.serializers import ProjectSearchResultSerializer, UserSearchResultSerializer
+from apps.search.api.serializers import (
+    ProjectSearchResultSerializer,
+    SearchQuerySerializer,
+    UserSearchResultSerializer,
+)
 from apps.search.application.services import SearchProjectsService, SearchUsersService
 from apps.search.domain.exceptions import SearchUnavailableError
 from apps.search.infrastructure.elasticsearch.adapters import (
@@ -10,16 +14,14 @@ from apps.search.infrastructure.elasticsearch.adapters import (
     ElasticsearchUserSearch,
 )
 
-# Search is intentionally public (AllowAny) - browsing what others have
-# built doesn't require an account, matching the "explore others' work"
-# goal from the project brief. Downloading still requires auth.
-
 
 class ProjectSearchView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        query = request.query_params.get("q", "")
+        params = SearchQuerySerializer(data=request.query_params)
+        params.is_valid(raise_exception=True)
+        query = params.validated_data.get("q", "")
         service = SearchProjectsService(repository=ElasticsearchProjectSearch())
         try:
             results = service.search(query)
@@ -32,7 +34,9 @@ class UserSearchView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        query = request.query_params.get("q", "")
+        params = SearchQuerySerializer(data=request.query_params)
+        params.is_valid(raise_exception=True)
+        query = params.validated_data.get("q", "")
         service = SearchUsersService(repository=ElasticsearchUserSearch())
         try:
             results = service.search(query)
