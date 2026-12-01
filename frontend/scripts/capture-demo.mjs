@@ -1,4 +1,5 @@
-import { chromium } from "playwright";
+const playwrightModule = process.env.PLAYWRIGHT_MODULE ?? "playwright";
+const { chromium } = await import(playwrightModule);
 import fs from "node:fs/promises";
 import path from "node:path";
 
