@@ -26,3 +26,24 @@ export async function login(payload: {
 export async function logout(): Promise<void> {
   await api.post("/auth/logout/");
 }
+
+
+/**
+ * Restore the in-memory session after a full page reload.
+ * The refresh token remains in its HttpOnly cookie; only the short-lived
+ * access token and public user profile are kept in the Zustand store.
+ */
+export async function restoreSession(): Promise<void> {
+  const { api } = await import("@/lib/api");
+  const { useAuthStore } = await import("@/store/authStore");
+
+  try {
+    const { data: tokenData } = await api.post<{ access: string }>("/auth/refresh/");
+    useAuthStore.getState().setAccessToken(tokenData.access);
+
+    const { data: user } = await api.get<AuthUser>("/auth/me/");
+    useAuthStore.getState().setSession(tokenData.access, user);
+  } catch {
+    useAuthStore.getState().clearSession();
+  }
+}
