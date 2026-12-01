@@ -36,6 +36,23 @@ class ElasticsearchProjectSearch(ProjectSearchPort):
         except _ES_ERRORS as exc:
             raise SearchUnavailableError("Search index is unreachable") from exc
 
+    def prune_stale_documents(self, valid_ids: set[str], dry_run: bool = False) -> int:
+        """Remove indexed project documents absent from the source database."""
+        es = get_es_client()
+        try:
+            stale_ids = (
+                hit["_id"]
+                for hit in scan(es, index=PROJECTS_INDEX, query={"query": {"match_all": {}}}, _source=False)
+                if hit["_id"] not in valid_ids
+            )
+            if dry_run:
+                return sum(1 for _ in stale_ids)
+            actions = ({"_op_type": "delete", "_index": PROJECTS_INDEX, "_id": doc_id} for doc_id in stale_ids)
+            _, deleted = bulk(es, actions, chunk_size=500, raise_on_error=True)
+            return deleted
+        except _ES_ERRORS as exc:
+            raise SearchUnavailableError("Search index is unreachable") from exc
+
     def delete_project(self, project_id) -> None:
         es = get_es_client()
         try:
@@ -92,6 +109,23 @@ class ElasticsearchUserSearch(UserSearchPort):
                 id=str(document.id),
                 body={"username": document.username, "bio": document.bio},
             )
+        except _ES_ERRORS as exc:
+            raise SearchUnavailableError("Search index is unreachable") from exc
+
+    def prune_stale_documents(self, valid_ids: set[str], dry_run: bool = False) -> int:
+        """Remove indexed user documents absent from the source database."""
+        es = get_es_client()
+        try:
+            stale_ids = (
+                hit["_id"]
+                for hit in scan(es, index=USERS_INDEX, query={"query": {"match_all": {}}}, _source=False)
+                if hit["_id"] not in valid_ids
+            )
+            if dry_run:
+                return sum(1 for _ in stale_ids)
+            actions = ({"_op_type": "delete", "_index": USERS_INDEX, "_id": doc_id} for doc_id in stale_ids)
+            _, deleted = bulk(es, actions, chunk_size=500, raise_on_error=True)
+            return deleted
         except _ES_ERRORS as exc:
             raise SearchUnavailableError("Search index is unreachable") from exc
 
