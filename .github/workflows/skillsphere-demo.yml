@@ -1,0 +1,89 @@
+name: SkillSphere demo screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "docker-compose.yml"
+      - ".github/workflows/skillsphere-demo.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skillsphere-demo-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Configure local-only credentials
+        run: |
+          DEMO_PASSWORD=$(python -c 'import secrets; print(secrets.token_urlsafe(24))')
+          cp backend/.env.example backend/.env
+          sed -i "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')|" backend/.env
+          sed -i 's|^DEBUG=.*|DEBUG=True|' backend/.env
+          sed -i 's|^DJANGO_ALLOWED_HOSTS=.*|DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend|' backend/.env
+          printf '\nSKILLSPHERE_DEMO_PASSWORD=%s\n' "$DEMO_PASSWORD" >> backend/.env
+          echo "SKILLSPHERE_DEMO_PASSWORD=$DEMO_PASSWORD" >> "$GITHUB_ENV"
+          cp frontend/.env.example frontend/.env.local
+      - name: Start stack
+        run: docker compose up --build -d
+      - name: Wait for services
+        shell: bash
+        run: |
+          for attempt in $(seq 1 60); do
+            backend_ready=false
+            frontend_ready=false
+            if curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8000/admin/login/ >/dev/null; then
+              backend_ready=true
+            fi
+            if curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:3000/login >/dev/null; then
+              frontend_ready=true
+            fi
+            if [[ "$backend_ready" == true && "$frontend_ready" == true ]]; then
+              echo "Backend and frontend are ready."
+              exit 0
+            fi
+            if (( attempt % 6 == 0 )); then
+              echo "Readiness attempt $attempt/60 (backend=$backend_ready, frontend=$frontend_ready)"
+              docker compose ps
+              docker compose logs --no-color --tail=80 backend frontend
+            fi
+            sleep 5
+          done
+          echo "::error::Timed out waiting for the backend and frontend."
+          docker compose ps -a
+          docker compose logs --no-color --tail=250
+          exit 1
+      - name: Seed demo records
+        run: docker compose exec -T backend python manage.py seed_demo_data
+      - name: Install browser tooling
+        run: |
+          PLAYWRIGHT_DIR="$RUNNER_TEMP/skillsphere-playwright"
+          npm install --prefix "$PLAYWRIGHT_DIR" --no-save playwright@1.52.0
+          "$PLAYWRIGHT_DIR/node_modules/.bin/playwright" install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$PLAYWRIGHT_DIR/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: Capture real application screens
+        working-directory: frontend
+        env:
+          DEMO_OUTPUT_DIR: ../docs/demo/screenshots
+        run: node scripts/capture-demo.mjs
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: skillsphere-real-app-screenshots
+          path: docs/demo/screenshots/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
