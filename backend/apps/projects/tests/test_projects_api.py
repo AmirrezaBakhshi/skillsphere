@@ -117,8 +117,8 @@ def test_project_download_is_owner_only_and_not_cacheable(authed_client):
 @pytest.mark.parametrize(
     ("filename", "content", "content_type"),
     [
-        ("fake.pdf", b"MZ\\x90\\x00not a PDF", "application/pdf"),
-        ("fake.png", b"\\xff\\xd8\\xffnot a PNG", "image/png"),
+        ("fake.pdf", b"MZ\x90\x00not a PDF", "application/pdf"),
+        ("fake.png", b"\xff\xd8\xffnot a PNG", "image/png"),
         ("fake.zip", b"not a ZIP archive", "application/zip"),
     ],
 )
@@ -281,3 +281,21 @@ def test_rolled_back_project_deletion_preserves_stored_file(tmp_path, settings, 
 
     assert Project.objects.filter(pk=project_id).exists()
     assert stored_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("content", "content_type"),
+    [
+        (b"PK\x03\x04\x00\x00\x00\x00", "application/zip"),
+        (b"PK\x05\x06\x00\x00\x00\x00", "application/zip"),
+        (b"PK\x07\x08\x00\x00\x00\x00", "application/x-zip-compressed"),
+        (b"\x89PNG\r\n\x1a\n", "image/png"),
+        (b"\xff\xd8\xff\x00\x00\x00\x00\x00", "image/jpeg"),
+    ],
+)
+def test_upload_signature_validation_accepts_real_binary_headers(content, content_type):
+    from io import BytesIO
+
+    from apps.projects.application.services import _matches_declared_content_type
+
+    assert _matches_declared_content_type(BytesIO(content), content_type)
