@@ -1,0 +1,48 @@
+import { chromium } from "playwright";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const baseURL = process.env.DEMO_BASE_URL ?? "http://127.0.0.1:3000";
+const email = process.env.SKILLSPHERE_DEMO_EMAIL ?? "demo@skillsphere.local";
+const password = process.env.SKILLSPHERE_DEMO_PASSWORD;
+
+if (!password) {
+  throw new Error("Set SKILLSPHERE_DEMO_PASSWORD before capturing the demo.");
+}
+
+const outputDir = path.resolve(process.env.DEMO_OUTPUT_DIR ?? "../docs/demo/screenshots");
+await fs.mkdir(outputDir, { recursive: true });
+
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+page.setDefaultTimeout(20_000);
+
+try {
+  await page.goto(`${baseURL}/login`, { waitUntil: "networkidle" });
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.waitForURL("**/dashboard");
+  await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+
+  const captures = [
+    { route: "/dashboard", file: "01-dashboard.png", ready: () => page.getByText("Your activity, last 14 days").waitFor() },
+    { route: "/projects", file: "02-projects.png", ready: () => page.getByRole("heading", { name: "Projects" }).waitFor() },
+    { route: "/notifications", file: "03-notifications.png", ready: () => page.getByRole("heading", { name: "Notifications" }).waitFor() },
+    { route: "/chat", file: "04-messages.png", ready: () => page.getByRole("heading", { name: "Messages" }).waitFor() },
+  ];
+
+  for (const capture of captures) {
+    await page.goto(`${baseURL}${capture.route}`, { waitUntil: "networkidle" });
+    await capture.ready();
+    await page.waitForTimeout(700);
+    await page.screenshot({
+      path: path.join(outputDir, capture.file),
+      fullPage: true,
+      animations: "disabled",
+    });
+    console.log(`Captured ${capture.route}`);
+  }
+} finally {
+  await browser.close();
+}
