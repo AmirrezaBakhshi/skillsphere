@@ -45,11 +45,13 @@ class DjangoProjectRepository(ProjectRepository):
         project = Project.objects.filter(id=project_id, owner_id=owner_id).first()
         return self._to_entity(project) if project else None
 
-    def get_file_path(self, project_id: UUID) -> str | None:
-        project = Project.objects.filter(id=project_id).first()
+    def open_file_for_owner(self, *, project_id: UUID, owner_id: UUID):
+        project = Project.objects.filter(
+            id=project_id, owner_id=owner_id, status="ready"
+        ).first()
         if not project or not project.file:
             return None
-        return project.file.path
+        return project.file.open("rb")
 
     def list_for_owner(self, owner_id: UUID) -> list[ProjectEntity]:
         return [self._to_entity(p) for p in Project.objects.filter(owner_id=owner_id)]

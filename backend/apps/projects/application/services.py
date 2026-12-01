@@ -5,7 +5,7 @@ from typing import BinaryIO
 from uuid import UUID
 
 from apps.projects.domain.entities import ProjectEntity
-from apps.projects.domain.exceptions import InvalidFileError, ProjectNotFoundError
+from apps.projects.domain.exceptions import InvalidFileError, ProjectNotFoundError, ProjectNotReadyError
 from apps.projects.domain.ports import ProjectRepository
 
 DEFAULT_ALLOWED_CONTENT_TYPES = (
@@ -101,15 +101,17 @@ class ListMyProjectsService:
 
 @dataclass
 class GetProjectForDownloadService:
-    """Use case: fetch a project's file path, only if the requester owns it."""
+    """Open a completed project file only for its owner."""
 
     repository: ProjectRepository
 
-    def get_file_path(self, *, project_id: UUID, owner_id: UUID) -> str:
+    def get_file(self, *, project_id: UUID, owner_id: UUID) -> tuple[ProjectEntity, BinaryIO]:
         project = self.repository.get_for_owner(project_id=project_id, owner_id=owner_id)
         if project is None:
             raise ProjectNotFoundError(f"No project {project_id} for this user")
-        path = self.repository.get_file_path(project_id)
-        if path is None:
+        if project.status != "ready":
+            raise ProjectNotReadyError("Project file is not ready for download")
+        file_obj = self.repository.open_file_for_owner(project_id=project_id, owner_id=owner_id)
+        if file_obj is None:
             raise ProjectNotFoundError("Project file is missing")
-        return path
+        return project, file_obj
