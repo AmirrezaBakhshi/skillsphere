@@ -32,9 +32,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [user, pathname]);
 
   async function handleLogout() {
-    await logout();
-    clearSession();
-    router.push("/login");
+    try {
+      await logout();
+    } finally {
+      // Clear the in-memory session even if the network is unavailable.
+      // The HttpOnly refresh cookie is server-managed; a later refresh
+      // attempt will fail safely if logout could not revoke it.
+      clearSession();
+      router.replace("/login");
+    }
   }
 
   return (
